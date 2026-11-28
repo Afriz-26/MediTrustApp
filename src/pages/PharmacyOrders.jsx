@@ -8,6 +8,7 @@ import { Link } from 'react-router-dom';
 import { createPageUrl } from '@/utils';
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useLanguage, LanguageProvider } from '@/components/ui/LanguageContext';
 import { format } from 'date-fns';
@@ -351,6 +352,8 @@ function PreOrdersList({ preOrders, onShowPrescriptions }) {
 
   const statusConfig = {
     pending: { color: 'bg-yellow-100 text-yellow-700 border-yellow-200', icon: Clock },
+    quoted: { color: 'bg-violet-100 text-violet-700 border-violet-200', icon: Clock },
+    rejected: { color: 'bg-red-100 text-red-700 border-red-200', icon: X },
     accepted: { color: 'bg-blue-100 text-blue-700 border-blue-200', icon: CheckCircle },
     preparing: { color: 'bg-purple-100 text-purple-700 border-purple-200', icon: Package },
     ready: { color: 'bg-green-100 text-green-700 border-green-200', icon: CheckCircle },
@@ -371,7 +374,9 @@ function PreOrdersList({ preOrders, onShowPrescriptions }) {
         const StatusIcon = statusConfig[displayStatus]?.icon || Clock;
         const statusLabel = {
           pending: 'New request',
-          accepted: 'Accepted',
+          quoted: 'Prices sent, waiting for patient',
+          rejected: 'Cannot supply',
+          accepted: 'Patient accepted',
           preparing: 'Preparing',
           ready: isDeliveryOrder ? 'Ready for delivery' : 'Ready for pickup',
           out_for_delivery: 'Out for delivery',
@@ -429,7 +434,7 @@ function PreOrdersList({ preOrders, onShowPrescriptions }) {
                   <div className="flex items-center gap-2">
                     <Pill className="w-4 h-4 text-emerald-500" />
                     <span className="text-sm text-gray-600">
-                      {order.medicines?.length || 0} medicines • {order.total_amount == null ? 'Ask pharmacy' : `₹${order.total_amount}`}
+                      {order.medicines?.length || 0} medicines • {order.total_amount == null ? 'Prices not sent yet' : `₹${order.total_amount}`}
                     </span>
                   </div>
                   <CollapsibleTrigger className="flex items-center gap-1 text-pink-600 text-sm font-medium">
@@ -450,21 +455,33 @@ function PreOrdersList({ preOrders, onShowPrescriptions }) {
                     Requested Medicines
                   </h4>
                   
-                  {order.medicines?.map((med, medIdx) => (
+                  {order.patient_note && (
+                    <p className="rounded-lg bg-gray-50 p-2 text-xs text-gray-600">Patient note: {order.patient_note}</p>
+                  )}
+
+                  {!['pending', 'quoted'].includes(order.status) && order.medicines?.map((med, medIdx) => (
                     <div key={medIdx} className="p-3 bg-emerald-50 rounded-xl border border-emerald-100">
-                      <div className="flex justify-between items-start">
-                        <div>
-                          <p className="font-medium text-gray-800">{med.medicine_name}</p>
-                          <p className="text-sm text-gray-600 mt-1">
-                            Quantity: {med.quantity} • {med.price == null ? 'Ask pharmacy' : `₹${med.price}`}
-                          </p>
-                          <Badge className={`${stockStatusConfig[med.stock_status]?.color} text-xs mt-2`}>
-                            {stockStatusConfig[med.stock_status]?.label}
-                          </Badge>
-                        </div>
-                      </div>
+                      <p className="font-medium text-gray-800">{med.medicine_name}</p>
+                      <p className="text-sm text-gray-600 mt-1">
+                        Quantity: {med.quantity} • {med.available === false ? 'Not available' : med.price == null ? 'Price not set' : `₹${med.price} each`}
+                      </p>
                     </div>
                   ))}
+
+                  {['pending', 'quoted'].includes(order.status) && (
+                    <QuoteForm
+                      order={order}
+                      onSent={(rows, note) => setOrders(orders.map((o) => (o.id === order.id ? {
+                        ...o, status: 'quoted', pharmacy_notes: note,
+                        medicines: o.medicines.map((m) => {
+                          const r = rows.find((x) => x.medicine_id === m.medicine_id);
+                          return r ? { ...m, available: r.available, price: r.available ? Number(r.price) : null } : m;
+                        }),
+                        total_amount: rows.reduce((s, r) => s + (r.available ? Number(r.price) * r.quantity : 0), 0),
+                      } : o)))}
+                      onCannotSupply={() => updateOrderStatus(order.id, 'rejected')}
+                    />
+                  )}
 
                   {/* Delivery Address */}
                   {features.delivery && order.order_type === 'delivery' && order.delivery_address && (
@@ -477,30 +494,11 @@ function PreOrdersList({ preOrders, onShowPrescriptions }) {
                     </div>
                   )}
 
-                  {/* Out of Stock Notice */}
-                  {order.medicines?.some(m => m.stock_status === 'out_of_stock') && (
-                    <div className="p-3 bg-yellow-50 rounded-xl border border-yellow-200">
-                      <div className="flex gap-2">
-                        <AlertCircle className="w-4 h-4 text-yellow-600 flex-shrink-0 mt-0.5" />
-                        <p className="text-sm text-yellow-800">
-                          Some medicines are out of stock. Pharmacy will arrange before selected time.
-                        </p>
-                      </div>
-                    </div>
-                  )}
+                  {/* Out of Stock Notice removed: availability is answered per medicine in the price form */}
 
                   {/* Action Buttons */}
                   <div className="grid grid-cols-2 gap-2">
-                    {order.status === 'pending' && (
-                      <>
-                        <Button
-                          onClick={() => updateOrderStatus(order.id, 'accepted')}
-                          className="bg-gradient-to-r from-green-500 to-emerald-500 rounded-xl"
-                        >
-                          Accept
-                        </Button>
-                      </>
-                    )}
+                    {/* New requests are answered with the price form above (availability + prices). */}
                     {order.status === 'accepted' && features.delivery && (
                       <Button
                         onClick={() => updateOrderStatus(order.id, 'preparing')}
@@ -544,6 +542,80 @@ function PreOrdersList({ preOrders, onShowPrescriptions }) {
       {orders.length === 0 && (
         <DataEmpty message="No pre-orders yet." actionLabel="View prescriptions" onAction={onShowPrescriptions} />
       )}
+    </div>
+  );
+}
+
+// The pharmacy answers a request: for each medicine, do you have it, and at what price per pack?
+function QuoteForm({ order, onSent, onCannotSupply }) {
+  const [rows, setRows] = useState(() => (order.medicines || []).map((m) => ({
+    medicine_id: m.medicine_id, name: m.medicine_name, quantity: m.quantity,
+    available: m.available !== false,
+    price: m.price != null ? String(m.price) : '',
+  })));
+  const [note, setNote] = useState(order.pharmacy_notes || '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const patch = (i, p) => setRows((cur) => cur.map((r, idx) => (idx === i ? { ...r, ...p } : r)));
+  const total = rows.reduce((s, r) => s + (r.available && Number(r.price) > 0 ? Number(r.price) * r.quantity : 0), 0);
+
+  const send = async () => {
+    setError('');
+    if (!rows.some((r) => r.available)) return setError('Mark at least one medicine as available, or choose "Cannot supply".');
+    if (rows.some((r) => r.available && !(Number(r.price) > 0))) return setError('Enter a price for every medicine you have.');
+    setBusy(true);
+    try {
+      await db.entities.MedicinePreOrder.quote(order.id, rows, note.trim());
+      onSent(rows, note.trim());
+    } catch (e) {
+      setError(e.message || 'Could not send the prices. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="rounded-xl border border-violet-100 bg-violet-50 p-3 space-y-3">
+      <p className="text-sm font-semibold text-violet-900">
+        {order.status === 'quoted' ? 'Prices sent. You can change them until the patient answers.' : 'Check stock and send your prices'}
+      </p>
+      {rows.map((r, i) => (
+        <div key={r.medicine_id} className="rounded-lg bg-white p-3 border border-violet-100">
+          <p className="text-sm font-medium text-gray-800">{r.name} <span className="text-gray-500">× {r.quantity}</span></p>
+          <div className="mt-2 flex gap-2">
+            <button type="button" onClick={() => patch(i, { available: true })}
+              className={`flex-1 rounded-lg py-2 text-xs font-medium border ${r.available ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-gray-600 border-gray-200'}`}>
+              I have it
+            </button>
+            <button type="button" onClick={() => patch(i, { available: false })}
+              className={`flex-1 rounded-lg py-2 text-xs font-medium border ${!r.available ? 'bg-red-600 text-white border-red-600' : 'bg-white text-gray-600 border-gray-200'}`}>
+              Don't have it
+            </button>
+          </div>
+          {r.available && (
+            <div className="mt-2 flex items-center gap-2">
+              <span className="text-sm text-gray-600">₹</span>
+              <Input type="number" inputMode="decimal" min="0" step="0.01" value={r.price}
+                onChange={(e) => patch(i, { price: e.target.value })} placeholder="Price for 1 pack" className="h-10 rounded-lg" />
+              <span className="text-xs text-gray-500 whitespace-nowrap">each</span>
+            </div>
+          )}
+        </div>
+      ))}
+      <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="Note for the patient (optional), e.g. a substitute brand" className="h-10 rounded-lg bg-white" />
+      <div className="flex items-center justify-between text-sm">
+        <span className="text-gray-600">Total for the patient</span>
+        <span className="font-bold text-violet-800">₹{total.toLocaleString('en-IN')}</span>
+      </div>
+      <p className="text-xs text-gray-500">Prices are yours to set. Charge no more than the MRP printed on the pack.</p>
+      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+      <div className="grid grid-cols-2 gap-2">
+        <Button type="button" onClick={send} disabled={busy} className="rounded-xl bg-violet-600 hover:bg-violet-700">
+          {busy ? 'Sending…' : order.status === 'quoted' ? 'Update prices' : 'Send prices'}
+        </Button>
+        <Button type="button" variant="outline" onClick={onCannotSupply} disabled={busy} className="rounded-xl text-red-600">Cannot supply</Button>
+      </div>
     </div>
   );
 }

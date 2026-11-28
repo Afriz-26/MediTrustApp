@@ -420,6 +420,17 @@ function ChatContent() {
                 )}
               </div>
 
+              {/* Delete all (also shown here so the top bar stays clean on small phones) */}
+              <div className="p-3 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => { setDeleteError(''); setDeleteTarget({ all: true }); }}
+                  className="w-full text-sm font-medium text-red-600 py-2 rounded-lg hover:bg-red-50"
+                >
+                  Delete all chats
+                </button>
+              </div>
+
               {/* Close button (mobile) */}
               <button
                 onClick={() => setShowSidebar(false)}
@@ -436,24 +447,25 @@ function ChatContent() {
       <div className="flex-1 flex flex-col min-w-0">
         {/* Header */}
         <div className="bg-white border-b border-gray-100 px-4 py-3 sticky top-0 z-10">
-          <div className="max-w-3xl mx-auto flex items-center gap-3">
+          <div className="max-w-3xl mx-auto flex items-center gap-2">
             <button
               onClick={() => setShowSidebar(!showSidebar)}
-              className="p-2 -ml-2 text-gray-500 hover:text-blue-600"
+              className="p-2 -ml-2 text-gray-500 hover:text-blue-600 flex-shrink-0"
+              aria-label="Chat history"
             >
               {showSidebar ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
-            <Link to={createPageUrl('PatientDashboard')} className="p-2 -ml-2">
+            <Link to={createPageUrl('PatientDashboard')} className="p-2 -ml-1 flex-shrink-0" aria-label="Back">
               <ArrowLeft className="w-5 h-5 text-gray-600" />
             </Link>
-            <div className="flex items-center gap-3 flex-1">
-              <div className="w-9 h-9 bg-gradient-to-br from-blue-500 to-sky-500 rounded-xl flex items-center justify-center">
+            <div className="flex items-center gap-2 flex-1 min-w-0">
+              <div className="w-9 h-9 flex-shrink-0 bg-gradient-to-br from-blue-500 to-sky-500 rounded-xl flex items-center justify-center">
                 <Bot className="w-4 h-4 text-white" />
               </div>
-              <div className="flex-1">
-                <h1 className="font-semibold text-gray-800 text-sm">{t('chatAssistant')}</h1>
-                <p className="text-xs text-gray-500 flex items-center gap-1">
-                  <span className="w-2 h-2 bg-emerald-400 rounded-full animate-pulse" />
+              <div className="flex-1 min-w-0">
+                <h1 className="font-semibold text-gray-800 text-sm truncate whitespace-nowrap">{t('chatAssistant')}</h1>
+                <p className="text-xs text-gray-500 flex items-center gap-1 whitespace-nowrap truncate">
+                  <span className="w-2 h-2 flex-shrink-0 bg-emerald-400 rounded-full animate-pulse" />
                   AI Health Guide
                 </p>
               </div>
@@ -463,7 +475,7 @@ function ChatContent() {
               id="assistant-language"
               value={language}
               onChange={(event) => changeLanguage(event.target.value)}
-              className="max-w-[106px] rounded-lg border border-gray-200 bg-white px-2 py-2 text-xs text-gray-700"
+              className="w-[84px] flex-shrink-0 rounded-lg border border-gray-200 bg-white px-1.5 py-2 text-xs text-gray-700"
             >
               <option value="en">English</option>
               <option value="hi">Hindi</option>
@@ -473,7 +485,7 @@ function ChatContent() {
             <button
               type="button"
               onClick={() => setDeleteTarget({ id: sessionId, title: 'Current chat' })}
-              className="p-2 text-gray-500 hover:text-red-600"
+              className="p-2 text-gray-500 hover:text-red-600 flex-shrink-0"
               aria-label="Delete current chat"
               title="Delete current chat"
             >
@@ -482,7 +494,7 @@ function ChatContent() {
             <button
               type="button"
               onClick={() => { setDeleteError(''); setDeleteTarget({ all: true }); }}
-              className="text-xs font-medium text-red-600 hover:text-red-700 whitespace-nowrap"
+              className="hidden sm:inline-block text-xs font-medium text-red-600 hover:text-red-700 whitespace-nowrap"
             >
               Delete all chats
             </button>
@@ -656,7 +668,7 @@ function ChatContent() {
         )}
 
         {/* Input */}
-        <div className="bg-white border-t border-gray-100 p-4 sticky bottom-0">
+        <div className="bg-white border-t border-gray-100 p-4 sticky bottom-0" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))' }}>
           <div className="max-w-3xl mx-auto flex gap-2 items-end">
             <div className="flex-1 min-w-0 flex items-end border border-gray-200 rounded-xl focus-within:border-blue-400">
               <textarea

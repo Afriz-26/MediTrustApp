@@ -650,16 +650,20 @@ const MedicinePreOrder = entity({
   readAll: async () => {
     const rows = unwrap(await supabase.from('v_reservations').select('*').order('created_at', { ascending: false }).limit(500));
     return rows.map((r) => {
-      const meds = (r.items || []).map((i) => ({ medicine_id: i.medicine_id, medicine_name: i.medicine_name, quantity: i.quantity, price: i.price, stock_status: 'in_stock' }));
+      const meds = (r.items || []).map((i) => ({
+        medicine_id: i.medicine_id, medicine_name: i.medicine_name, quantity: i.quantity,
+        price: i.price, available: i.available === undefined ? null : i.available,
+        stock_status: i.available === false ? 'out_of_stock' : 'in_stock',
+      }));
+      // The total only counts medicines the pharmacy said it has, and exists only after the pharmacy sent prices.
+      const priced = meds.filter((item) => item.available === true && item.price != null && Number.isFinite(Number(item.price)));
       return {
         id: r.id, pharmacy_id: r.pharmacy_id, patient_email: r.patient_email, patient_name: r.patient_name || '', patient_phone: r.patient_phone || '',
         pharmacy_name: r.pharmacy_name, osm_name: r.pharmacy_name, osm_address: r.pharmacy_address || '', osm_lat: r.lat, osm_lng: r.lng,
         order_type: 'pickup', preferred_date: dateOnly(r.pickup_date), preferred_time_slot: '', medicines: meds,
-        total_amount: meds.length && meds.every((item) =>
-          item.price != null && item.price !== '' && Number.isFinite(Number(item.price)))
-          ? meds.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0)
-          : null,
-        status: r.status, pharmacy_notes: '', onboarding_status: 'onboarded', payment_status: 'unpaid', created_date: r.created_at,
+        total_amount: priced.length ? priced.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0) : null,
+        status: r.status, pharmacy_notes: r.pharmacy_note || '', quoted_at: r.quoted_at || null,
+        patient_note: r.note || '', onboarding_status: 'onboarded', payment_status: 'unpaid', created_date: r.created_at,
       };
     });
   },
@@ -672,7 +676,7 @@ const MedicinePreOrder = entity({
       ? pubs[0]
       : pubs.find((p) => (p.address || '') === (d.osm_address || '')) || (pubs.length === 1 ? pubs[0] : null);
     if (!pick) throw new Error('This pharmacy is not accepting reservations yet.');
-    const note = [d.preferred_time_slot && `Preferred time: ${d.preferred_time_slot}`].filter(Boolean).join(' ') || null;
+    const note = [d.preferred_time_slot && `Preferred time: ${d.preferred_time_slot}`, d.patient_note].filter(Boolean).join(' | ') || null;
     // Attach the patient's most recent prescription; the database only accepts it for prescription-only medicines if it is real, theirs and under 30 days old.
     const prescriptions = await Prescription.list();
     const latestRx = prescriptions.length ? prescriptions[0].id : null;
@@ -690,6 +694,21 @@ const MedicinePreOrder = entity({
     return { id, ...d };
   },
 });
+
+// Quote flow: the pharmacy answers a request with availability + prices; the patient accepts or declines.
+// items: [{ medicine_id, available: true|false, unit_price }]
+MedicinePreOrder.quote = async (id, items, note) => {
+  if (!UUID_RE.test(id)) throw new Error('This request has no server record.');
+  unwrap(await supabase.rpc('quote_reservation', {
+    p_id: id,
+    p_items: items.map((i) => ({ medicine_id: i.medicine_id, available: !!i.available, unit_price: i.available ? Number(i.unit_price) : null })),
+    p_note: note || null,
+  }));
+};
+MedicinePreOrder.respond = async (id, accept) => {
+  if (!UUID_RE.test(id)) throw new Error('This request has no server record.');
+  unwrap(await supabase.rpc('respond_to_quote', { p_id: id, p_accept: !!accept }));
+};
 
 // ───────────────────────── ProviderRequest (patients asking a clinic/pharmacy to join) ─────────────────────────
 const LEAD_FROM_APP = { pending: 'new', contacted: 'called', approved: 'verified', onboarded: 'live', rejected: 'declined' };
@@ -957,7 +976,7 @@ const auth = {
     return me();
   },
   async resetPassword(email) {
-    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/SignIn` });
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/ResetPassword` });
     if (error) throw new Error(error.message);
   },
   // True when the signed-in user has finished their profile (so we can skip the onboarding form).

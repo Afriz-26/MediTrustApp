@@ -2,8 +2,8 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/png" href="/icon-192.png" />
-    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#0f172a" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -14,6 +14,8 @@
     <link rel="manifest" href="/manifest.json" />
     <title>Medi Trust — Healthcare You Can Trust</title>
     <script>
+      // Remember if this page was opened from a "reset password" email link, before the app strips the address.
+      window.__recovery = /type=recovery/.test(window.location.hash) || /type=recovery/.test(window.location.search);
       // Android Chrome fires this once, early. Keep it so the in-app "Install" button can use it later.
       window.addEventListener('beforeinstallprompt', function (e) {
         e.preventDefault();

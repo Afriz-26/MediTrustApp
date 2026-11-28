@@ -1,7 +1,7 @@
 import { db } from '@/api/client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Calendar, MapPin, Package, Pill, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Calendar, MapPin, Package, Pill, RefreshCw, CheckCircle2, XCircle } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 import { createPageUrl } from '@/utils';
@@ -9,16 +9,25 @@ import { getDirectionsUrl } from '@/lib/maps';
 import { Button } from '@/components/ui/button';
 
 const statusLabels = {
-  pending: 'Waiting for the pharmacy',
-  accepted: 'Accepted',
+  pending: 'Waiting for prices',
+  quoted: 'Prices ready',
+  accepted: 'Accepted, being prepared',
   processing: 'Accepted',
-  preparing: 'Preparing',
+  preparing: 'Being prepared',
   ready: 'Ready for pickup',
-  out_for_delivery: 'Out for delivery',
   delivered: 'Picked up',
   completed: 'Picked up',
   cancelled: 'Cancelled',
   rejected: 'Not available',
+};
+
+const statusStyle = {
+  pending: 'bg-amber-50 text-amber-700',
+  quoted: 'bg-violet-50 text-violet-700',
+  ready: 'bg-emerald-50 text-emerald-700',
+  completed: 'bg-gray-100 text-gray-600',
+  cancelled: 'bg-gray-100 text-gray-600',
+  rejected: 'bg-red-50 text-red-700',
 };
 
 const formatCreatedDate = (value) => {
@@ -26,19 +35,15 @@ const formatCreatedDate = (value) => {
   return format(new Date(value), 'MMM d, yyyy h:mm a');
 };
 
-const hasConfirmedPrice = (price) => price !== null
-  && price !== undefined
-  && price !== ''
-  && Number.isFinite(Number(price))
-  && Number(price) > 0;
+const money = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
 function PatientReservationsContent() {
   const navigate = useNavigate();
   const [reservations, setReservations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [cancellingId, setCancellingId] = useState('');
-  const [cancelError, setCancelError] = useState('');
+  const [busyId, setBusyId] = useState('');
+  const [actionError, setActionError] = useState('');
 
   const loadReservations = useCallback(async () => {
     setLoading(true);
@@ -46,11 +51,10 @@ function PatientReservationsContent() {
     try {
       const me = await db.auth.me();
       if (!me?.email) throw new Error('Could not verify the signed-in patient account.');
-      const result = await db.entities.MedicinePreOrder.filter(
+      const rows = await db.entities.MedicinePreOrder.filter(
         { patient_email: me.email },
         { sort: '-created_date', limit: 500 }
       );
-      const rows = result;
       const sorted = [...rows].sort((a, b) =>
         new Date(b.created_date || 0).getTime() - new Date(a.created_date || 0).getTime()
       );
@@ -60,13 +64,10 @@ function PatientReservationsContent() {
           const pharmacy = await db.entities.PharmacyProfile.get(id);
           if (pharmacy) pharmacies.set(id, pharmacy);
         }));
-      setReservations(sorted.map((order) => ({
-        ...order,
-        pharmacy: pharmacies.get(order.pharmacy_id),
-      })));
+      setReservations(sorted.map((order) => ({ ...order, pharmacy: pharmacies.get(order.pharmacy_id) })));
     } catch (loadError) {
       console.error('Failed to load patient reservations.', loadError);
-      setError(loadError.message || 'Failed to load medicine reservations.');
+      setError(loadError.message || 'Failed to load medicine requests.');
     } finally {
       setLoading(false);
     }
@@ -77,19 +78,34 @@ function PatientReservationsContent() {
   }, [loadReservations]);
 
   const cancelReservation = async (reservation) => {
-    if (!window.confirm('Cancel this medicine reservation?')) return;
-    setCancellingId(reservation.id);
-    setCancelError('');
+    if (!window.confirm('Cancel this medicine request?')) return;
+    setBusyId(reservation.id);
+    setActionError('');
     try {
       await db.entities.MedicinePreOrder.update(reservation.id, { status: 'cancelled' });
-      setReservations((current) => current.map((item) =>
-        item.id === reservation.id ? { ...item, status: 'cancelled' } : item
-      ));
-    } catch (cancelRequestError) {
-      console.error('Failed to cancel patient reservation.', cancelRequestError);
-      setCancelError(cancelRequestError.message || 'Failed to cancel reservation.');
+      setReservations((current) => current.map((item) => (item.id === reservation.id ? { ...item, status: 'cancelled' } : item)));
+    } catch (e) {
+      console.error('Failed to cancel patient reservation.', e);
+      setActionError(e.message || 'Failed to cancel the request.');
     } finally {
-      setCancellingId('');
+      setBusyId('');
+    }
+  };
+
+  const answerQuote = async (reservation, accept) => {
+    if (!accept && !window.confirm('Decline these prices? The pharmacy will be told.')) return;
+    setBusyId(reservation.id);
+    setActionError('');
+    try {
+      await db.entities.MedicinePreOrder.respond(reservation.id, accept);
+      setReservations((current) => current.map((item) =>
+        item.id === reservation.id ? { ...item, status: accept ? 'accepted' : 'cancelled' } : item));
+    } catch (e) {
+      console.error('Failed to answer the price quote.', e);
+      setActionError(e.message || 'Could not send your answer. Please try again.');
+      loadReservations();
+    } finally {
+      setBusyId('');
     }
   };
 
@@ -100,19 +116,19 @@ function PatientReservationsContent() {
           <Link to={createPageUrl('PatientDashboard')} aria-label="Back to dashboard" className="p-2 -ml-2">
             <ArrowLeft className="w-6 h-6 text-gray-600" />
           </Link>
-          <div className="flex-1">
-            <h1 className="font-semibold text-gray-800">My medicine reservations</h1>
+          <div className="flex-1 min-w-0">
+            <h1 className="font-semibold text-gray-800 truncate">My medicine requests</h1>
           </div>
-          <Button type="button" variant="outline" size="icon" onClick={loadReservations} aria-label="Refresh reservations">
+          <Button type="button" variant="outline" size="icon" onClick={loadReservations} aria-label="Refresh requests">
             <RefreshCw className="h-4 w-4" />
           </Button>
         </div>
       </header>
 
       <main className="px-4 py-6 max-w-2xl mx-auto space-y-4">
-        {cancelError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{cancelError}</p>}
+        {actionError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{actionError}</p>}
         {loading ? (
-          <div role="status" aria-label="Loading reservations" className="flex justify-center py-12">
+          <div role="status" aria-label="Loading requests" className="flex justify-center py-12">
             <div className="w-8 h-8 border-4 border-pink-200 border-t-pink-600 rounded-full animate-spin" />
           </div>
         ) : error ? (
@@ -123,7 +139,7 @@ function PatientReservationsContent() {
         ) : reservations.length === 0 ? (
           <div className="rounded-2xl border border-gray-100 bg-white p-8 text-center shadow-sm">
             <Package className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-            <p className="font-medium text-gray-700">No reservations yet</p>
+            <p className="font-medium text-gray-700">No medicine requests yet</p>
             <Button type="button" className="mt-4 rounded-xl" onClick={() => navigate(createPageUrl('Pharmacies'))}>
               Find pharmacies
             </Button>
@@ -131,40 +147,71 @@ function PatientReservationsContent() {
         ) : reservations.map((reservation) => {
           const status = String(reservation.status || 'pending').toLowerCase();
           const pharmacy = reservation.pharmacy;
-          const directionsUrl = getDirectionsUrl(
-            reservation.osm_lat ?? pharmacy?.lat,
-            reservation.osm_lng ?? pharmacy?.lng
-          );
-          const canCancel = status === 'pending' || status === 'accepted' || status === 'processing';
+          const directionsUrl = getDirectionsUrl(reservation.osm_lat ?? pharmacy?.lat, reservation.osm_lng ?? pharmacy?.lng);
+          const meds = Array.isArray(reservation.medicines) ? reservation.medicines : [];
+          const hasQuote = ['quoted', 'accepted', 'preparing', 'ready', 'completed'].includes(status);
+          const canCancel = ['pending', 'quoted', 'accepted'].includes(status);
           return (
             <article key={reservation.id} className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
               <div className="flex items-start justify-between gap-3">
-                <div>
+                <div className="min-w-0">
                   <h2 className="font-semibold text-gray-800">{reservation.pharmacy_name || 'Pharmacy'}</h2>
                   <p className="mt-1 text-xs text-gray-400 flex items-center gap-1">
-                    <Calendar className="h-3.5 w-3.5" /> {formatCreatedDate(reservation.created_date)}
+                    <Calendar className="h-3.5 w-3.5 flex-shrink-0" /> {formatCreatedDate(reservation.created_date)}
                   </p>
                 </div>
-                <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700">
+                <span className={`flex-shrink-0 rounded-full px-3 py-1 text-xs font-medium ${statusStyle[status] || 'bg-blue-50 text-blue-700'}`}>
                   {statusLabels[status] || status}
                 </span>
               </div>
 
               <div className="mt-4 space-y-2">
-                {(Array.isArray(reservation.medicines) ? reservation.medicines : []).map((medicine, index) => (
-                  <div key={`${medicine.medicine_id || medicine.medicine_name || 'item'}-${index}`} className="flex items-start justify-between gap-3 text-sm">
-                    <span className="flex items-start gap-2 text-gray-700">
-                      <Pill className="h-4 w-4 mt-0.5 text-pink-500" />
-                      {medicine.medicine_name || 'Medicine'} x {medicine.quantity}
-                    </span>
-                    <span className="shrink-0 text-right text-gray-600">
-                      {hasConfirmedPrice(medicine.price)
-                        ? `₹${medicine.price}`
-                        : 'Price confirmed at the pharmacy'}
-                    </span>
-                  </div>
-                ))}
+                {meds.map((medicine, index) => {
+                  const notAvailable = hasQuote && medicine.available === false;
+                  return (
+                    <div key={`${medicine.medicine_id || medicine.medicine_name || 'item'}-${index}`} className="flex items-start justify-between gap-3 text-sm">
+                      <span className={`flex items-start gap-2 ${notAvailable ? 'text-gray-400 line-through' : 'text-gray-700'}`}>
+                        <Pill className="h-4 w-4 mt-0.5 flex-shrink-0 text-pink-500" />
+                        <span>{medicine.medicine_name || 'Medicine'} × {medicine.quantity}</span>
+                      </span>
+                      <span className="shrink-0 text-right text-gray-600">
+                        {!hasQuote ? 'Price pending'
+                          : notAvailable ? <span className="text-red-600 no-underline">Not available</span>
+                          : medicine.price != null ? `${money(Number(medicine.price) * medicine.quantity)}` : '—'}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
+
+              {hasQuote && reservation.total_amount != null && (
+                <div className="mt-3 flex items-center justify-between border-t border-gray-100 pt-3">
+                  <span className="font-semibold text-gray-800">Total to pay at the pharmacy</span>
+                  <span className="font-bold text-pink-600">{money(reservation.total_amount)}</span>
+                </div>
+              )}
+
+              {reservation.pharmacy_notes && hasQuote && (
+                <p className="mt-2 rounded-lg bg-gray-50 p-2 text-xs text-gray-600">Pharmacy note: {reservation.pharmacy_notes}</p>
+              )}
+
+              {status === 'quoted' && (
+                <div className="mt-4 rounded-xl border border-violet-100 bg-violet-50 p-3">
+                  <p className="text-sm text-violet-800">The pharmacy has sent its prices. Accept to have the medicines prepared for you. You pay at the pharmacy when you collect.</p>
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    <Button type="button" disabled={busyId === reservation.id} onClick={() => answerQuote(reservation, true)} className="rounded-xl bg-emerald-600 hover:bg-emerald-700">
+                      <CheckCircle2 className="h-4 w-4 mr-1" /> Accept
+                    </Button>
+                    <Button type="button" variant="outline" disabled={busyId === reservation.id} onClick={() => answerQuote(reservation, false)} className="rounded-xl text-red-600">
+                      <XCircle className="h-4 w-4 mr-1" /> Decline
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {status === 'pending' && (
+                <p className="mt-3 text-xs text-gray-500">The pharmacy is checking its stock. We will notify you when prices are ready.</p>
+              )}
 
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-3">
                 <span className="text-sm text-gray-600">Pay at the pharmacy</span>
@@ -181,15 +228,9 @@ function PatientReservationsContent() {
                     </Button>
                   )}
                   {canCancel && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="rounded-xl text-red-600"
-                      disabled={cancellingId === reservation.id}
-                      onClick={() => cancelReservation(reservation)}
-                    >
-                      {cancellingId === reservation.id ? 'Cancelling…' : 'Cancel'}
+                    <Button type="button" variant="outline" size="sm" className="rounded-xl text-red-600"
+                      disabled={busyId === reservation.id} onClick={() => cancelReservation(reservation)}>
+                      {busyId === reservation.id ? 'Please wait…' : 'Cancel'}
                     </Button>
                   )}
                 </div>

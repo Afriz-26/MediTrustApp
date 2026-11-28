@@ -45,10 +45,12 @@ export default function TermsConditions() {
         </ul>
       </Section>
 
-      <Section title="5. Medicine reservations">
+      <Section title="5. Medicine requests">
         <ul className="list-disc pl-5 space-y-1">
-          <li>A reservation asks a pharmacy to hold medicines for you to collect. It is confirmed only when the pharmacy accepts it.</li>
-          <li>You pay the pharmacy directly when you collect. Prices and stock are set by the pharmacy.</li>
+          <li>You ask a pharmacy for medicines. The pharmacy checks what it has and replies with its own prices. Nothing is bought until you accept those prices.</li>
+          <li>You can accept or decline the prices. After you accept, the pharmacy prepares your order and tells you when it is ready.</li>
+          <li>You pay the pharmacy directly when you collect. MediTrust does not take payment for medicines during the pilot.</li>
+          <li>Prices, stock and substitutes are decided by the pharmacy. Pharmacies must not charge more than the MRP printed on the pack.</li>
           <li>Prescription-only medicines need a valid prescription and are dispensed at the pharmacist's discretion.</li>
           <li>We are not responsible for the quality of medicines or any side effects.</li>
         </ul>

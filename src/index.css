@@ -114,19 +114,13 @@
 
 /* ── Small phones: long words, emails and addresses wrap inside their box instead of floating outside it ── */
 @layer base {
-  html,
+  /* "clip" hides sideways overflow WITHOUT turning the page into a nested scroll area (that broke one-finger scrolling) */
   body {
-    max-width: 100%;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
 
   h1, h2, h3, h4, h5, h6, p, li, label, td, th, dd, dt {
     overflow-wrap: break-word;
-  }
-
-  /* let flex children shrink so their text wraps instead of pushing past the screen edge */
-  .flex > *:not(svg):not(img) {
-    min-width: 0;
   }
 
   img, video, canvas {

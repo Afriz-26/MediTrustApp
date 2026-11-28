@@ -1,6 +1,6 @@
 // v2: scripts and styles are now network-first, so a new deploy (or a code change in dev) is never hidden by an old cached copy.
 // Bumping CACHE_NAME makes the browser delete the old v1 cache (which could hold stale scripts) when this worker activates.
-const CACHE_NAME = 'meditrust-v2';
+const CACHE_NAME = 'meditrust-v3';
 const OFFLINE_URL = '/offline.html';
 
 // Install: precache the offline fallback page

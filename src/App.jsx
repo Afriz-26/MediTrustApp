@@ -25,6 +25,7 @@ import TermsConditions from './pages/TermsConditions';
 import MedicalDisclaimer from './pages/MedicalDisclaimer';
 import RefundPolicy from './pages/RefundPolicy';
 import ProviderTerms from './pages/ProviderTerms';
+import ResetPassword from './pages/ResetPassword';
 import features from '@/config/features';
 
 const { Pages, Layout, mainPage } = pagesConfig;
@@ -183,6 +184,7 @@ const AuthenticatedApp = () => {
       <Route path="MedicalDisclaimer" element={<LayoutWrapper currentPageName="MedicalDisclaimer"><MedicalDisclaimer /></LayoutWrapper>} />
       <Route path="RefundPolicy" element={<LayoutWrapper currentPageName="RefundPolicy"><RefundPolicy /></LayoutWrapper>} />
       <Route path="ProviderTerms" element={<LayoutWrapper currentPageName="ProviderTerms"><ProviderTerms /></LayoutWrapper>} />
+      <Route path="ResetPassword" element={<LayoutWrapper currentPageName="ResetPassword"><ResetPassword /></LayoutWrapper>} />
       <Route path="*" element={<PageNotFound />} />
     </Routes>
     </motion.div>

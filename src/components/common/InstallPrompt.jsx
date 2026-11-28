@@ -73,7 +73,7 @@ export default function InstallPrompt() {
       style={{ top: 'calc(env(safe-area-inset-top, 0px) + 8px)' }}
     >
       <div className="mx-auto max-w-md rounded-2xl bg-white shadow-xl border border-slate-200 p-3 flex items-start gap-3">
-        <img src="/icon-192.png" alt="" className="w-11 h-11 rounded-xl flex-shrink-0" />
+        <img src="/meditrust-icon-192.png" alt="" className="w-11 h-11 rounded-xl flex-shrink-0" />
         <div className="flex-1 min-w-0">
           <p className="font-semibold text-slate-800 text-sm">Install MediTrust</p>
           {mode === 'android' ? (
