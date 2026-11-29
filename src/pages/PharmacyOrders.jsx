@@ -136,31 +136,7 @@ function PharmacyOrdersContent() {
             <h1 className="font-semibold text-gray-800">Medicine Orders</h1>
           </div>
           
-          {/* View Type Selector */}
-          <div className="flex gap-2">
-            <button
-              onClick={() => setViewType('prescriptions')}
-              className={`flex-1 py-2 px-4 rounded-xl text-sm font-medium transition-all ${
-                viewType === 'prescriptions'
-                  ? 'bg-pink-500 text-white'
-                  : 'bg-gray-100 text-gray-600'
-              }`}
-            >
-              <FileText className="w-4 h-4 inline mr-1" />
-              Prescriptions ({prescriptions.length})
-            </button>
-            <button
-              onClick={() => setViewType('preorders')}
-              className={`flex-1 py-2 px-4 rounded-xl text-sm font-medium transition-all ${
-                viewType === 'preorders'
-                  ? 'bg-pink-500 text-white'
-                  : 'bg-gray-100 text-gray-600'
-              }`}
-            >
-              <Calendar className="w-4 h-4 inline mr-1" />
-              Pre-Orders ({preOrders.length})
-            </button>
-          </div>
+          {/* Simple view for shop staff: only the three big tabs below (inside the orders list). */}
         </div>
       </div>
 
@@ -362,9 +338,32 @@ function PreOrdersList({ preOrders, onShowPrescriptions }) {
     cancelled: { color: 'bg-red-100 text-red-700 border-red-200', icon: X }
   };
 
+  // Three simple tabs for busy shop staff.
+  const TABS = [
+    { id: 'new', label: 'New requests', statuses: ['pending', 'quoted'], empty: 'No new requests right now.' },
+    { id: 'pack', label: 'Ready to pack', statuses: ['accepted', 'preparing'], empty: 'Nothing to pack. Orders appear here after the patient accepts your prices.' },
+    { id: 'done', label: 'Completed', statuses: ['ready', 'out_for_delivery', 'completed', 'cancelled', 'rejected'], empty: 'Nothing completed yet.' },
+  ];
+  const [tab, setTab] = useState('new');
+  const currentTab = TABS.find((x) => x.id === tab) || TABS[0];
+  const visible = orders.filter((o) => currentTab.statuses.includes(o.status));
+
   return (
     <div className="space-y-4">
-      {orders.map((order, idx) => {
+      <div className="grid grid-cols-3 gap-2">
+        {TABS.map((x) => {
+          const count = orders.filter((o) => x.statuses.includes(o.status)).length;
+          const active = tab === x.id;
+          return (
+            <button key={x.id} type="button" onClick={() => setTab(x.id)}
+              className={`rounded-2xl px-2 py-4 text-center border-2 transition-all ${active ? 'bg-pink-500 border-pink-500 text-white shadow-md' : 'bg-white border-gray-200 text-gray-700'}`}>
+              <span className="block text-2xl font-bold leading-none">{count}</span>
+              <span className="block mt-1 text-xs font-semibold leading-tight">{x.label}</span>
+            </button>
+          );
+        })}
+      </div>
+      {visible.map((order, idx) => {
         const isDeliveryOrder = features.delivery && order.order_type === 'delivery';
         const displayStatus = !features.delivery && order.status === 'preparing'
           ? 'accepted'
@@ -539,8 +538,8 @@ function PreOrdersList({ preOrders, onShowPrescriptions }) {
         );
       })}
 
-      {orders.length === 0 && (
-        <DataEmpty message="No pre-orders yet." actionLabel="View prescriptions" onAction={onShowPrescriptions} />
+      {visible.length === 0 && (
+        <DataEmpty message={currentTab.empty} />
       )}
     </div>
   );

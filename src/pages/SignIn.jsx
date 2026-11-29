@@ -100,11 +100,11 @@ function SignInContent() {
       } else {
         let u;
         try {
-          u = await signIn({ email: email.trim(), password });
+          u = await signIn({ email: email.trim(), password, expectedRole: selectedRole });
         } catch (firstErr) {
           // Phone keyboards sometimes add a space after the last word; retry once without it.
           if (/invalid login/i.test(String(firstErr.message || '')) && password !== password.trim()) {
-            u = await signIn({ email: email.trim(), password: password.trim() });
+            u = await signIn({ email: email.trim(), password: password.trim(), expectedRole: selectedRole });
           } else {
             throw firstErr;
           }

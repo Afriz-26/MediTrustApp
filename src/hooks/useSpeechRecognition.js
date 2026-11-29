@@ -5,8 +5,8 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 // Handles: no-speech, permission denied, no microphone, network errors, unsupported browser.
 // Shown when the browser or phone has blocked the microphone for this app.
 const MIC_HELP =
-  "The microphone is blocked for MediTrust. To turn it on: tap the lock icon next to the web address, choose Permissions, set Microphone to Allow, then try again. " +
-  "If you installed the app: open your phone Settings, then Apps, then MediTrust, then Permissions, then Microphone, then Allow. You can also just type your message.";
+  `The microphone is blocked for MediTrust. On Android, app permissions for this app live inside Chrome: open Chrome, tap the three dots, then Settings, then Site settings, then Microphone, find ${typeof window !== 'undefined' ? window.location.host : 'this site'} and set it to Allow. Then come back and tap the microphone again. ` +
+  "You can also just type your message.";
 
 export function useSpeechRecognition({ language = 'en-IN', onResult } = {}) {
   const [isListening, setIsListening] = useState(false);

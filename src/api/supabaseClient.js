@@ -701,7 +701,7 @@ MedicinePreOrder.quote = async (id, items, note) => {
   if (!UUID_RE.test(id)) throw new Error('This request has no server record.');
   unwrap(await supabase.rpc('quote_reservation', {
     p_id: id,
-    p_items: items.map((i) => ({ medicine_id: i.medicine_id, available: !!i.available, unit_price: i.available ? Number(i.unit_price) : null })),
+    p_items: items.map((i) => ({ medicine_id: i.medicine_id, available: !!i.available, unit_price: i.available ? Number(i.unit_price ?? i.price) : null })),
     p_note: note || null,
   }));
 };

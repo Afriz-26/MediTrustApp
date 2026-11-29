@@ -66,8 +66,21 @@ export const AuthProvider = ({ children }) => {
   };
 
   // Real account functions (used by the SignIn screen)
-  const signIn = async ({ email, password }) => {
+  const signIn = async ({ email, password, expectedRole }) => {
     const u = await db.auth.signIn({ email, password });
+    // The sign-in screen asks "Patient, Doctor or Pharmacy?". An account only works in the portal it was registered for.
+    if (expectedRole && u?.role && u.role !== 'admin' && u.role !== expectedRole) {
+      await db.auth.logout(null);
+      const names = { patient: 'Patient', doctor: 'Doctor', pharmacy: 'Pharmacy' };
+      const own = names[u.role] || u.role;
+      const err = new Error(
+        u.role === 'patient'
+          ? 'This account is registered as a Patient. Choose "Patient" above to sign in. To use the Doctor or Pharmacy portal, register a separate provider account with a different email.'
+          : `This account is registered as a ${own}. Choose "${own}" above to sign in.`
+      );
+      err.code = 'role_mismatch';
+      throw err;
+    }
     await db.auth.restoreLocation?.();
     setUser(u);
     setIsAuthenticated(true);

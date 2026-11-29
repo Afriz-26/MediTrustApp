@@ -1,7 +1,7 @@
 import React from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
-  Home, Calendar, Pill, Stethoscope, User, FileText, MessageCircle, ClipboardList, ShoppingBag, Package
+  Home, Calendar, Pill, Stethoscope, User, FileText, MessageCircle, ClipboardList, ShoppingBag, Package, LogOut
 } from 'lucide-react';
 import { createPageUrl } from '@/utils';
 import { useAuth } from '@/lib/AuthContext';
@@ -33,7 +33,7 @@ const navConfig = {
 };
 
 export default function BottomNav() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const items = navConfig[user?.role] || [];
   const navigate = useNavigate();
   const location = useLocation();
@@ -58,10 +58,19 @@ export default function BottomNav() {
               }`}
             >
               <Icon className="w-5 h-5" />
-              <span className="text-[10px] font-medium">{it.label}</span>
+              <span className="text-[10px] font-medium max-w-full truncate px-0.5">{it.label}</span>
             </button>
           );
         })}
+        {/* Everyone gets the same plain Sign out. There is no "switch role" for regular users. */}
+        <button
+          type="button"
+          onClick={() => { if (window.confirm('Sign out of MediTrust?')) logout(true); }}
+          className="flex flex-col items-center justify-center gap-0.5 flex-1 py-2 text-muted-foreground"
+        >
+          <LogOut className="w-5 h-5" />
+          <span className="text-[10px] font-medium max-w-full truncate px-0.5">Sign out</span>
+        </button>
       </div>
     </nav>
   );
