@@ -324,6 +324,9 @@ function AdminDashboardContent() {
               >
                 <LogOut className="w-3.5 h-3.5" /> Sign out
               </button>
+              <Link to="/AccountSettings" className="mt-2 ml-2 inline-flex items-center gap-1.5 text-xs text-white/80 hover:text-white border border-white/30 rounded-lg px-3 py-1.5">
+                <ShieldCheck className="w-3.5 h-3.5" /> Account
+              </Link>
             </div>
           </div>
         </div>

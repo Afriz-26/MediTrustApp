@@ -108,7 +108,7 @@ export default function AdminPeople({ kind }) {
           db.entities.Appointment.list({ sort: '-created_date', limit: 1000 }),
           db.entities.MedicinePreOrder.list({ sort: '-created_date', limit: 1000 }),
         ]);
-        if (alive) setData({ patients, doctors, pharmacies, appointments, reservations });
+        if (alive) setData({ patients: patients.filter((p) => !String(p.email || '').endsWith('.invalid')), doctors, pharmacies, appointments, reservations });
       } catch (e) {
         if (alive) setError(e.message || 'Could not load data.');
       } finally {

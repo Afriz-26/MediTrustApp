@@ -663,7 +663,7 @@ const MedicinePreOrder = entity({
         order_type: 'pickup', preferred_date: dateOnly(r.pickup_date), preferred_time_slot: '', medicines: meds,
         total_amount: priced.length ? priced.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0) : null,
         status: r.status, pharmacy_notes: r.pharmacy_note || '', quoted_at: r.quoted_at || null,
-        patient_note: r.note || '', onboarding_status: 'onboarded', payment_status: 'unpaid', created_date: r.created_at,
+        patient_note: r.note || '', rx_photo_path: r.rx_photo_path || '', onboarding_status: 'onboarded', payment_status: 'unpaid', created_date: r.created_at,
       };
     });
   },
@@ -684,6 +684,7 @@ const MedicinePreOrder = entity({
       p_pharmacy: pick.id,
       p_items: (d.medicines || []).map((m) => ({ medicine_id: m.medicine_id, quantity: m.quantity })),
       p_pickup_date: d.preferred_date || null, p_note: note, p_prescription: latestRx,
+      p_rx_photo: d.rx_photo_path || null,
     }));
     return { id, ...d, status: 'pending' };
   },
@@ -701,7 +702,10 @@ MedicinePreOrder.quote = async (id, items, note) => {
   if (!UUID_RE.test(id)) throw new Error('This request has no server record.');
   unwrap(await supabase.rpc('quote_reservation', {
     p_id: id,
-    p_items: items.map((i) => ({ medicine_id: i.medicine_id, available: !!i.available, unit_price: i.available ? Number(i.unit_price ?? i.price) : null })),
+    p_items: items.map((i) => (i.medicine_id
+      ? { medicine_id: i.medicine_id, available: !!i.available, unit_price: i.available ? Number(i.unit_price ?? i.price) : null }
+      // Photo-only requests: the pharmacist types the medicine names in.
+      : { name: String(i.name || '').trim(), quantity: Number(i.quantity) || 1, available: !!i.available, unit_price: i.available ? Number(i.unit_price ?? i.price) : null })),
     p_note: note || null,
   }));
 };
@@ -1018,6 +1022,27 @@ const auth = {
     if (redirectTo) window.location.href = redirectTo;
   },
   redirectToLogin: () => { window.location.href = '/SignIn'; },
+  // Patients only. Removes the person's files, then the server detaches kept records and deletes the account and everything linked to it.
+  async deleteMyAccount() {
+    const u = await sessionUser();
+    if (!u) throw new Error('Please sign in first.');
+    for (const bucket of [HEALTH_BUCKET, 'rx-photos']) {
+      const { data: files, error: listError } = await supabase.storage.from(bucket).list(u.id, { limit: 1000 });
+      if (listError) throw new Error('Could not check your files: ' + listError.message);
+      const paths = (files || []).filter((f) => f.name).map((f) => `${u.id}/${f.name}`);
+      if (paths.length) {
+        const { error: removeError } = await supabase.storage.from(bucket).remove(paths);
+        if (removeError) throw new Error('Could not remove your files: ' + removeError.message);
+      }
+    }
+    const { error } = await supabase.rpc('delete_my_account');
+    if (error) throw new Error(error.message);
+    await supabase.auth.signOut().catch(() => {});
+    cachedMe = null;
+    ownIds.reset();
+    ['meditrust_role', 'meditrust_onboarding_completed', 'meditrust_location'].forEach((k) => localStorage.removeItem(k));
+    window.dispatchEvent(new Event('meditrust-signed-out'));
+  },
 };
 
 // ───────────────────────── integrations ─────────────────────────
@@ -1098,6 +1123,27 @@ const integrations = {
     CreateFileSignedUrl: async ({ file_uri, expires_in = 300 } = {}) => {
       if (!file_uri) return { signed_url: '' };
       const { data, error } = await supabase.storage.from(HEALTH_BUCKET).createSignedUrl(file_uri, expires_in);
+      if (error) throw new Error(error.message);
+      return { signed_url: data.signedUrl };
+    },
+    // Prescription photo sent to ONE pharmacy. Stored privately; only the patient and that pharmacy can open it. Never read by AI or OCR.
+    UploadRxPhoto: async ({ file } = {}) => {
+      const u = await sessionUser();
+      if (!u) throw new Error('Sign in before uploading a photo.');
+      if (!file) throw new Error('Choose a photo first.');
+      if (file.size > 10 * 1024 * 1024) throw new Error('This photo is larger than 10 MB. Please take a lower-quality photo.');
+      const okByType = /^(application\/pdf|image\/(jpeg|png|webp|heic|heif))$/i.test(file.type || '');
+      const okByName = /\.(pdf|jpe?g|png|webp|heic|heif)$/i.test(file.name || '');
+      if (!okByType && !(file.type === '' && okByName)) throw new Error('Only a photo (JPG, PNG, WEBP, HEIC) or a PDF can be uploaded.');
+      const safe = String(file.name || 'prescription').replace(/[^\w.\-]+/g, '_').slice(-80);
+      const path = `${u.id}/${Date.now()}-${safe}`;
+      const { error } = await supabase.storage.from('rx-photos').upload(path, file, { contentType: file.type || undefined, upsert: false });
+      if (error) throw new Error(error.message || 'The photo upload failed. Please try again.');
+      return { path };
+    },
+    CreateRxPhotoUrl: async ({ path, expires_in = 300 } = {}) => {
+      if (!path) return { signed_url: '' };
+      const { data, error } = await supabase.storage.from('rx-photos').createSignedUrl(path, expires_in);
       if (error) throw new Error(error.message);
       return { signed_url: data.signedUrl };
     },

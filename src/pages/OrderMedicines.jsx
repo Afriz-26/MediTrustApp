@@ -3,7 +3,7 @@ import { db } from '@/api/client';
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { motion } from "framer-motion";
 import {
-  ArrowLeft, Pill, Plus, Minus, CheckCircle, Package, Calendar, Clock, Loader2, ShoppingCart, Store, ShieldCheck, Navigation, Search
+  ArrowLeft, Pill, Plus, Minus, CheckCircle, Package, Calendar, Clock, Loader2, ShoppingCart, Store, ShieldCheck, Navigation, Search, Camera, X, FileText, ChevronRight
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
@@ -16,6 +16,7 @@ import { getDirectionsUrl } from "@/lib/maps";
 import RequestModal from "@/components/provider/RequestModal";
 import { getRequestedProviderIds, hasRequestedProvider, isBookable } from "@/lib/providers";
 import { DataError } from '@/components/common/DataState';
+import { groupByCategory } from "@/lib/medicineCategories";
 
 const timeSlots = [
   "09:00 AM - 10:00 AM", "10:00 AM - 11:00 AM", "11:00 AM - 12:00 PM",
@@ -26,9 +27,11 @@ const timeSlots = [
 const MAX_QTY = 20;
 const MAX_ITEMS = 30;
 const MAX_RESULTS = 30;
+const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 
-// Patient asks a pharmacy for medicines. No prices here: the pharmacy checks stock, sends its own
-// prices, and the patient then accepts or declines (see "My medicine requests").
+// Patient asks a pharmacy for medicines, by name, by category, or by sending a photo of a prescription.
+// No prices here: the pharmacy checks stock, sends its own prices, and the patient then accepts or declines.
+// The prescription photo is NEVER read by AI or OCR. The pharmacist reads it.
 function OrderMedicinesContent() {
   const { t } = useLanguage();
   const navigate = useNavigate();
@@ -37,6 +40,7 @@ function OrderMedicinesContent() {
   const [loadingInv, setLoadingInv] = useState(true);
   const [inventoryError, setInventoryError] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [openCategory, setOpenCategory] = useState(null);
   const [cart, setCart] = useState({});
   const [showCheckout, setShowCheckout] = useState(false);
   const [done, setDone] = useState(null);
@@ -51,6 +55,9 @@ function OrderMedicinesContent() {
   const [requestModalOpen, setRequestModalOpen] = useState(false);
   const [rxFilter, setRxFilter] = useState("all");
   const [recentRx, setRecentRx] = useState(null); // null = unknown, true/false = has a prescription from the last 30 days
+  const [rxFile, setRxFile] = useState(null);
+  const [rxPreview, setRxPreview] = useState("");
+  const [rxError, setRxError] = useState("");
 
   const loadRequestStatus = useCallback(async () => {
     try {
@@ -93,7 +100,6 @@ function OrderMedicinesContent() {
     loadRequestStatus();
   }, [loadPharmacy, loadRequestStatus]);
 
-  // Prescription-only medicines need a MediTrust prescription from the last 30 days (the database enforces this too).
   useEffect(() => {
     db.entities.Prescription.list()
       .then((rows) => {
@@ -103,7 +109,11 @@ function OrderMedicinesContent() {
       .catch(() => setRecentRx(null));
   }, []);
 
+  // Free the temporary preview picture when it is replaced or the page closes.
+  useEffect(() => () => { if (rxPreview) URL.revokeObjectURL(rxPreview); }, [rxPreview]);
+
   const byId = useMemo(() => new Map(catalog.map((m) => [m.id, m])), [catalog]);
+  const categories = useMemo(() => groupByCategory(catalog), [catalog]);
 
   const results = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -128,7 +138,22 @@ function OrderMedicinesContent() {
   };
   const cartCount = Object.values(cart).reduce((s, q) => s + q, 0);
   const cartHasRx = Object.keys(cart).some((id) => byId.get(id)?.rx_only);
-  const rxBlocked = cartHasRx && recentRx === false;
+  // A prescription photo counts as the prescription: the pharmacist checks it, and you bring the paper original.
+  const rxBlocked = cartHasRx && recentRx === false && !rxFile;
+  const hasAnything = cartCount > 0 || !!rxFile;
+
+  const pickPhoto = (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    const okType = /^(application\/pdf|image\/(jpeg|png|webp|heic|heif))$/i.test(file.type || '') || (!file.type && /\.(pdf|jpe?g|png|webp|heic|heif)$/i.test(file.name || ''));
+    if (!okType) { setRxError('Please choose a photo (JPG, PNG, WEBP, HEIC) or a PDF.'); return; }
+    if (file.size > MAX_PHOTO_BYTES) { setRxError('This file is larger than 10 MB. Please take the photo again at a lower quality.'); return; }
+    setRxError('');
+    setRxFile(file);
+    setRxPreview(file.type.startsWith('image/') && !/heic|heif/i.test(file.type) ? URL.createObjectURL(file) : '');
+  };
+  const clearPhoto = () => { setRxFile(null); setRxPreview(''); setRxError(''); };
 
   if (loadingInv) {
     return <div role="status" aria-label="Loading pharmacy" className="min-h-screen flex justify-center items-center"><Loader2 className="w-8 h-8 text-pink-500 animate-spin" /></div>;
@@ -209,6 +234,10 @@ function OrderMedicinesContent() {
         quantity: qty,
       }));
 
+      // The photo goes to private storage first. Only this patient and this one pharmacy can open it.
+      let rxPath = null;
+      if (rxFile) rxPath = (await db.integrations.Core.UploadRxPhoto({ file: rxFile })).path;
+
       const order = await db.entities.MedicinePreOrder.create({
         patient_email: me.email || "",
         patient_name: me.full_name || "",
@@ -221,6 +250,7 @@ function OrderMedicinesContent() {
         preferred_time_slot: selectedTimeSlot,
         patient_note: extraNote.trim().slice(0, 200),
         medicines: items,
+        rx_photo_path: rxPath,
       });
 
       setDone({ orderId: order.id });
@@ -241,15 +271,19 @@ function OrderMedicinesContent() {
           <CheckCircle className="w-12 h-12 text-white" />
         </motion.div>
         <h2 className="text-2xl font-bold text-gray-800 mb-1">Request sent</h2>
-        <p className="text-gray-500 text-center mb-5 text-sm max-w-sm">
+        <p className="text-gray-500 text-center mb-4 text-sm max-w-sm">
           <strong>{pharmacy.name}</strong> will check what they have and send you the prices. We will notify you. You decide whether to accept. You pay at the pharmacy when you collect.
         </p>
+        <div className="max-w-sm w-full mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 flex gap-2">
+          <FileText className="w-4 h-4 text-amber-600 mt-0.5 flex-shrink-0" />
+          <p className="text-xs text-amber-800"><strong>Bring your original paper prescription</strong> when you collect your medicines. The pharmacist may ask to see it.</p>
+        </div>
         <div className="bg-white rounded-2xl p-5 w-full max-w-sm border border-gray-100 shadow-sm mb-5">
           <div className="space-y-2 text-sm">
             <div className="flex justify-between gap-3"><span className="text-gray-500">Pharmacy</span><span className="font-medium text-right">{pharmacy.name}</span></div>
             <div className="flex justify-between"><span className="text-gray-500">Pickup</span><span className="font-medium">{selectedDate}</span></div>
             <div className="flex justify-between gap-3"><span className="text-gray-500">Time</span><span className="font-medium text-right">{selectedTimeSlot}</span></div>
-            <div className="flex justify-between"><span className="text-gray-500">Medicines</span><span className="font-medium">{Object.keys(cart).length}</span></div>
+            <div className="flex justify-between"><span className="text-gray-500">Medicines</span><span className="font-medium">{Object.keys(cart).length || 'From your photo'}</span></div>
             <div className="flex justify-between"><span className="text-gray-500">Status</span><Badge className="bg-amber-100 text-amber-700">Waiting for prices</Badge></div>
           </div>
         </div>
@@ -308,7 +342,16 @@ function OrderMedicinesContent() {
           </div>
 
           <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
-            <h3 className="font-semibold text-gray-800 mb-3">Your medicines</h3>
+            <h3 className="font-semibold text-gray-800 mb-3">Your request</h3>
+            {rxFile && (
+              <div className="mb-3 flex items-center gap-3 rounded-xl bg-pink-50 p-3">
+                {rxPreview ? <img src={rxPreview} alt="Your prescription" className="w-14 h-14 rounded-lg object-cover" /> : <FileText className="w-8 h-8 text-pink-500" />}
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-gray-800">Prescription photo attached</p>
+                  <p className="text-xs text-gray-500">Only {pharmacy.name} can open it.</p>
+                </div>
+              </div>
+            )}
             <div className="space-y-1 mb-3">
               {Object.entries(cart).map(([id, qty]) => (
                 <div key={id} className="flex justify-between gap-3 text-sm">
@@ -316,19 +359,25 @@ function OrderMedicinesContent() {
                   <span className="text-gray-600 font-medium whitespace-nowrap">× {qty}</span>
                 </div>
               ))}
+              {!Object.keys(cart).length && rxFile && <p className="text-sm text-gray-600">The pharmacist will read your prescription and list the medicines with prices.</p>}
             </div>
             <label className="text-xs text-gray-500">Anything else the pharmacy should know? (optional)</label>
             <Input value={extraNote} onChange={(e) => setExtraNote(e.target.value)} maxLength={200}
               placeholder="e.g. a medicine that is not in the list" className="h-11 rounded-xl mt-1" />
             <p className="text-xs text-gray-400 mt-2">Please do not write your full address or ID numbers here.</p>
-            {cartHasRx && (recentRx === false ? (
+            {cartHasRx && !rxFile && (recentRx === false ? (
               <p className="mt-2 text-xs text-red-600">
-                Your request has prescription-only medicines and you have no MediTrust prescription from the last 30 days. Remove them, or{' '}
+                Your request has prescription-only medicines and you have no MediTrust prescription from the last 30 days. Go back and add a photo of your prescription, or{' '}
                 <Link to={createPageUrl('FindDoctors')} className="underline font-medium">book a doctor</Link> first.
               </p>
             ) : (
               <p className="mt-2 text-xs text-emerald-700">Your latest MediTrust prescription will be attached for the prescription medicines.</p>
             ))}
+          </div>
+
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 flex gap-2">
+            <FileText className="w-4 h-4 text-amber-600 mt-0.5 flex-shrink-0" />
+            <p className="text-xs text-amber-800"><strong>Remember:</strong> bring your original paper prescription when you collect. The pharmacist may ask to see it before giving prescription medicines.</p>
           </div>
 
           {submitError && <p role="alert" className="text-sm text-red-600 text-center">{submitError}</p>}
@@ -341,7 +390,41 @@ function OrderMedicinesContent() {
     );
   }
 
-  // ── Main: search + cart ──
+  const renderMed = (item) => (
+    <motion.div key={item.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
+      className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
+      <div className="flex items-start gap-3">
+        <div className="w-12 h-12 rounded-xl bg-pink-100 flex items-center justify-center flex-shrink-0">
+          <Pill className="w-6 h-6 text-pink-600" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <h3 className="font-semibold text-gray-800 text-sm">{item.name}</h3>
+          <p className="text-xs text-gray-500">
+            {[item.strength, item.form].filter(Boolean).join(' · ')}
+            {item.generic_name && item.generic_name.toLowerCase() !== (item.name || '').toLowerCase()
+              ? `${item.strength || item.form ? ' · ' : ''}${item.generic_name}` : ''}
+          </p>
+          {item.rx_only && <Badge className="bg-amber-100 text-amber-700 text-[10px] mt-1.5">Prescription needed</Badge>}
+        </div>
+      </div>
+      <div className="mt-3 flex items-center justify-end">
+        {cart[item.id] ? (
+          <div className="flex items-center gap-3">
+            <button onClick={() => removeFromCart(item.id)} className="w-8 h-8 bg-gray-100 rounded-lg flex items-center justify-center" aria-label="Less"><Minus className="w-4 h-4 text-gray-600" /></button>
+            <span className="font-semibold w-6 text-center">{cart[item.id]}</span>
+            <button onClick={() => addToCart(item.id)} className="w-8 h-8 bg-pink-500 rounded-lg flex items-center justify-center" aria-label="More"><Plus className="w-4 h-4 text-white" /></button>
+          </div>
+        ) : (
+          <Button onClick={() => addToCart(item.id)} size="sm" className="bg-gradient-to-r from-pink-500 to-rose-500 rounded-xl"><Plus className="w-4 h-4 mr-1" /> Add</Button>
+        )}
+      </div>
+    </motion.div>
+  );
+
+  const searching = searchQuery.trim().length >= 2;
+  const activeCategory = categories.find((c) => c.id === openCategory);
+
+  // ── Main: photo + categories + search + cart ──
   return (
     <div className="min-h-screen bg-gradient-to-b from-pink-50 via-white to-rose-50 pb-28">
       <div className="bg-gradient-to-r from-pink-500 via-rose-500 to-red-500 pt-12 pb-6 px-4 rounded-b-3xl sticky top-0 z-10">
@@ -362,88 +445,123 @@ function OrderMedicinesContent() {
             <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <Input
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search a medicine (e.g. Paracetamol)"
+              onChange={(e) => { setSearchQuery(e.target.value); if (e.target.value) setOpenCategory(null); }}
+              placeholder="Search a medicine name (e.g. Paracetamol)"
               className="h-11 rounded-xl bg-white border-0 shadow pl-9"
             />
           </div>
-          <div className="flex gap-2 mt-3 overflow-x-auto pb-1">
-            {[["all", "All"], ["otc", "No prescription needed"], ["rx", "Prescription needed"]].map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setRxFilter(id)}
-                className={`whitespace-nowrap px-3 py-1.5 rounded-full text-xs font-medium border ${rxFilter === id ? "bg-white text-pink-600 border-white" : "bg-white/20 text-white border-white/40"}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          {(searching || openCategory) && (
+            <div className="flex gap-2 mt-3 overflow-x-auto pb-1">
+              {[["all", "All"], ["otc", "No prescription needed"], ["rx", "Prescription needed"]].map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setRxFilter(id)}
+                  className={`whitespace-nowrap px-3 py-1.5 rounded-full text-xs font-medium border ${rxFilter === id ? "bg-white text-pink-600 border-white" : "bg-white/20 text-white border-white/40"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
-      <div className="px-4 py-4 max-w-md mx-auto">
-        <div className="bg-pink-50 border border-pink-200 rounded-xl p-3 mb-4 flex items-start gap-2">
+      <div className="px-4 py-4 max-w-md mx-auto space-y-4">
+        {/* Prescription photo: the easiest way for anyone who cannot spell medicine names */}
+        <div className="rounded-2xl border-2 border-dashed border-pink-300 bg-white p-4">
+          <div className="flex items-start gap-3">
+            <div className="w-11 h-11 rounded-xl bg-pink-100 flex items-center justify-center flex-shrink-0"><Camera className="w-6 h-6 text-pink-600" /></div>
+            <div className="flex-1 min-w-0">
+              <p className="font-semibold text-gray-800 text-sm">Have a doctor's prescription?</p>
+              <p className="text-sm text-gray-700">మీ దగ్గర డాక్టర్ ప్రిస్క్రిప్షన్ ఉందా? ఫోటో పంపండి.</p>
+              <p className="text-xs text-gray-500 mt-1">Send a photo. The pharmacist reads it and replies with the prices. It is not read by a computer, and only {pharmacy?.name} can open it.</p>
+            </div>
+          </div>
+          {rxFile ? (
+            <div className="mt-3 flex items-center gap-3 rounded-xl bg-pink-50 p-3">
+              {rxPreview ? <img src={rxPreview} alt="Your prescription" className="w-14 h-14 rounded-lg object-cover" /> : <FileText className="w-8 h-8 text-pink-500" />}
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium text-gray-800 truncate">{rxFile.name}</p>
+                <p className="text-xs text-emerald-700">Ready to send</p>
+              </div>
+              <button type="button" onClick={clearPhoto} aria-label="Remove photo" className="p-2 text-gray-400"><X className="w-5 h-5" /></button>
+            </div>
+          ) : (
+            <label className="mt-3 flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-pink-500 to-rose-500 px-4 py-3 text-sm font-semibold text-white">
+              <Camera className="w-4 h-4" /> Take or choose a photo
+              <input type="file" accept="image/*,application/pdf" onChange={pickPhoto} className="sr-only" />
+            </label>
+          )}
+          {rxError && <p role="alert" className="mt-2 text-xs text-red-600">{rxError}</p>}
+          <p className="mt-3 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2">
+            <strong>Bring the original paper prescription</strong> when you collect your medicines. The pharmacist may ask to see it.
+          </p>
+        </div>
+
+        <div className="bg-pink-50 border border-pink-200 rounded-xl p-3 flex items-start gap-2">
           <Package className="w-4 h-4 text-pink-600 mt-0.5 flex-shrink-0" />
-          <p className="text-xs text-pink-700"><strong>Pickup only.</strong> Add the medicines you need. The pharmacy checks its stock and sends you its prices. You then accept or decline. Pay at the pharmacy when you collect. Prescription-only medicines need a MediTrust doctor's prescription from the last 30 days.</p>
+          <p className="text-xs text-pink-700"><strong>Pickup only.</strong> Add medicines or send a prescription photo. The pharmacy checks its stock and sends its prices. You accept or decline. Pay at the pharmacy when you collect.</p>
         </div>
 
         {inventoryError ? (
           <DataError message={inventoryError} onRetry={loadPharmacy} />
-        ) : searchQuery.trim().length < 2 ? (
-          <div className="text-center py-12">
-            <Search className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-            <p className="text-gray-500 text-sm">Type at least 2 letters to find a medicine</p>
-            {Object.keys(cart).length > 0 && <p className="text-xs text-gray-400 mt-1">You have {Object.keys(cart).length} in your request below.</p>}
-          </div>
-        ) : results.length === 0 ? (
-          <div className="text-center py-12">
-            <Pill className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-            <p className="text-gray-500 text-sm">No medicine matches "{searchQuery}"</p>
-            <p className="text-xs text-gray-400 mt-1">Check the spelling, or write it in the note on the next step.</p>
+        ) : searching ? (
+          results.length === 0 ? (
+            <div className="text-center py-10">
+              <Pill className="w-12 h-12 text-gray-300 mx-auto mb-3" />
+              <p className="text-gray-500 text-sm">No medicine matches "{searchQuery}"</p>
+              <p className="text-xs text-gray-400 mt-1">Check the spelling, send a prescription photo, or write it in the note on the next step.</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {results.map((item) => renderMed(item))}
+              {results.length === MAX_RESULTS && <p className="text-xs text-gray-400 text-center">Showing the first {MAX_RESULTS}. Type more letters to narrow it down.</p>}
+            </div>
+          )
+        ) : activeCategory ? (
+          <div className="space-y-3">
+            <button type="button" onClick={() => setOpenCategory(null)} className="inline-flex items-center gap-1 text-sm text-pink-600 font-medium">
+              <ArrowLeft className="w-4 h-4" /> All categories
+            </button>
+            <div>
+              <h2 className="font-bold text-gray-800">{activeCategory.te}</h2>
+              <p className="text-xs text-gray-500">{activeCategory.en}</p>
+            </div>
+            {activeCategory.items
+              .filter((m) => (rxFilter === 'otc' ? !m.rx_only : rxFilter === 'rx' ? m.rx_only : true))
+              .map((item) => renderMed(item))}
           </div>
         ) : (
-          <div className="space-y-3">
-            {results.map((item) => (
-              <motion.div key={item.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
-                className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
-                <div className="flex items-start gap-3">
-                  <div className="w-12 h-12 rounded-xl bg-pink-100 flex items-center justify-center flex-shrink-0">
-                    <Pill className="w-6 h-6 text-pink-600" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <h3 className="font-semibold text-gray-800 text-sm">{item.name}</h3>
-                    <p className="text-xs text-gray-500">
-                      {[item.strength, item.form].filter(Boolean).join(' · ')}
-                      {item.generic_name && item.generic_name.toLowerCase() !== (item.name || '').toLowerCase()
-                        ? `${item.strength || item.form ? ' · ' : ''}${item.generic_name}` : ''}
-                    </p>
-                    {item.rx_only && <Badge className="bg-amber-100 text-amber-700 text-[10px] mt-1.5">Prescription needed</Badge>}
-                  </div>
-                </div>
-                <div className="mt-3 flex items-center justify-end">
-                  {cart[item.id] ? (
-                    <div className="flex items-center gap-3">
-                      <button onClick={() => removeFromCart(item.id)} className="w-8 h-8 bg-gray-100 rounded-lg flex items-center justify-center" aria-label="Less"><Minus className="w-4 h-4 text-gray-600" /></button>
-                      <span className="font-semibold w-6 text-center">{cart[item.id]}</span>
-                      <button onClick={() => addToCart(item.id)} className="w-8 h-8 bg-pink-500 rounded-lg flex items-center justify-center" aria-label="More"><Plus className="w-4 h-4 text-white" /></button>
-                    </div>
-                  ) : (
-                    <Button onClick={() => addToCart(item.id)} size="sm" className="bg-gradient-to-r from-pink-500 to-rose-500 rounded-xl"><Plus className="w-4 h-4 mr-1" /> Add</Button>
-                  )}
-                </div>
-              </motion.div>
-            ))}
-            {results.length === MAX_RESULTS && <p className="text-xs text-gray-400 text-center">Showing the first {MAX_RESULTS}. Type more letters to narrow it down.</p>}
+          <div>
+            <h2 className="font-bold text-gray-800">Browse by type <span className="font-normal text-gray-500">/ రకం ప్రకారం చూడండి</span></h2>
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              {categories.map((c) => (
+                <button key={c.id} type="button" onClick={() => setOpenCategory(c.id)}
+                  className="rounded-2xl border border-gray-100 bg-white p-4 text-left shadow-sm active:bg-pink-50">
+                  <p className="font-semibold text-gray-800 text-sm leading-snug">{c.te}</p>
+                  <p className="mt-0.5 text-xs text-gray-500 leading-snug">{c.en}</p>
+                  <p className="mt-2 flex items-center justify-between text-[11px] text-pink-600">{c.items.length} {c.items.length === 1 ? 'item' : 'items'} <ChevronRight className="w-3.5 h-3.5" /></p>
+                </button>
+              ))}
+            </div>
+            <p className="mt-4 text-xs text-gray-500 leading-relaxed">
+              This list only helps you find a medicine by name. It is not advice on what to take. If you are not sure, ask your doctor or pharmacist.
+              <br />ఏ మందు వాడాలో తెలియకపోతే మీ డాక్టర్ లేదా ఫార్మసిస్ట్‌ను అడగండి.
+            </p>
           </div>
         )}
       </div>
 
-      {cartCount > 0 && (
+      {hasAnything && (
         <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 p-4 shadow-lg" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))' }}>
           <div className="max-w-md mx-auto flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-sm text-gray-500 flex items-center gap-1"><ShoppingCart className="w-4 h-4" /> {Object.keys(cart).length} {Object.keys(cart).length === 1 ? 'medicine' : 'medicines'}</p>
+              <p className="text-sm text-gray-500 flex items-center gap-1">
+                <ShoppingCart className="w-4 h-4" />
+                {Object.keys(cart).length > 0 ? `${Object.keys(cart).length} ${Object.keys(cart).length === 1 ? 'medicine' : 'medicines'}` : 'Prescription photo'}
+                {rxFile && Object.keys(cart).length > 0 ? ' + photo' : ''}
+              </p>
               <p className="text-xs text-gray-400">The pharmacy will send prices</p>
             </div>
             <Button onClick={() => setShowCheckout(true)} className="h-12 px-6 bg-gradient-to-r from-pink-500 to-rose-500 rounded-xl font-semibold whitespace-nowrap">

@@ -24,6 +24,7 @@ export default function ProviderTerms() {
           <li>You alone are responsible for medical advice, prescriptions, dispensing and patient care. MediTrust does not supervise or endorse them.</li>
           <li>Prescriptions written in the app must follow the law and your professional standards.</li>
           <li>Pharmacies must follow drug rules, including for prescription-only medicines, and must keep stock and prices accurate.</li>
+          <li>A prescription photo sent by a patient is only for you to read. Check it yourself, ask to see the original paper prescription before dispensing prescription-only medicines, never copy, share or keep the photo outside MediTrust, and never charge more than the MRP printed on the pack.</li>
           <li>Do not make false claims about your services, results or qualifications.</li>
         </ul>
       </Section>

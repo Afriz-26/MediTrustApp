@@ -184,6 +184,13 @@ function PatientReservationsContent() {
                 })}
               </div>
 
+              {reservation.rx_photo_path && (
+                <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
+                  Prescription photo sent. {meds.length === 0 ? 'The pharmacist will read it and list your medicines with prices. ' : ''}
+                  <strong>Bring your original paper prescription</strong> when you collect.
+                </p>
+              )}
+
               {hasQuote && reservation.total_amount != null && (
                 <div className="mt-3 flex items-center justify-between border-t border-gray-100 pt-3">
                   <span className="font-semibold text-gray-800">Total to pay at the pharmacy</span>

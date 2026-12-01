@@ -454,6 +454,8 @@ function PreOrdersList({ preOrders, onShowPrescriptions }) {
                     Requested Medicines
                   </h4>
                   
+                  {order.rx_photo_path && <RxPhotoViewer path={order.rx_photo_path} />}
+
                   {order.patient_note && (
                     <p className="rounded-lg bg-gray-50 p-2 text-xs text-gray-600">Patient note: {order.patient_note}</p>
                   )}
@@ -470,14 +472,7 @@ function PreOrdersList({ preOrders, onShowPrescriptions }) {
                   {['pending', 'quoted'].includes(order.status) && (
                     <QuoteForm
                       order={order}
-                      onSent={(rows, note) => setOrders(orders.map((o) => (o.id === order.id ? {
-                        ...o, status: 'quoted', pharmacy_notes: note,
-                        medicines: o.medicines.map((m) => {
-                          const r = rows.find((x) => x.medicine_id === m.medicine_id);
-                          return r ? { ...m, available: r.available, price: r.available ? Number(r.price) : null } : m;
-                        }),
-                        total_amount: rows.reduce((s, r) => s + (r.available ? Number(r.price) * r.quantity : 0), 0),
-                      } : o)))}
+                      onSent={(rows, note) => setOrders(orders.map((o) => (o.id === order.id ? applyQuote(o, rows, note) : o)))}
                       onCannotSupply={() => updateOrderStatus(order.id, 'rejected')}
                     />
                   )}
@@ -545,8 +540,134 @@ function PreOrdersList({ preOrders, onShowPrescriptions }) {
   );
 }
 
+// Shows the prescription photo a patient sent to THIS pharmacy. It is opened with a short-lived private link and read by the pharmacist, not by any computer program.
+function RxPhotoViewer({ path }) {
+  const [url, setUrl] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const isPdf = /\.pdf$/i.test(path || '');
+  const open = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const res = await db.integrations.Core.CreateRxPhotoUrl({ path, expires_in: 300 });
+      if (!res?.signed_url) throw new Error('The photo could not be opened.');
+      setUrl(res.signed_url);
+    } catch (e) {
+      setError(e.message || 'The photo could not be opened.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="rounded-xl border border-pink-200 bg-pink-50 p-3 space-y-2">
+      <p className="text-sm font-semibold text-pink-900 flex items-center gap-2"><FileText className="w-4 h-4" /> Prescription photo from the patient</p>
+      {!url ? (
+        <Button type="button" variant="outline" onClick={open} disabled={busy} className="rounded-xl bg-white">{busy ? 'Opening…' : 'View prescription'}</Button>
+      ) : isPdf ? (
+        <a href={url} target="_blank" rel="noreferrer" className="text-sm text-blue-600 underline">Open the PDF</a>
+      ) : (
+        <a href={url} target="_blank" rel="noreferrer"><img src={url} alt="Prescription from the patient" className="w-full rounded-lg border border-pink-100 bg-white" /></a>
+      )}
+      {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
+      <p className="text-xs text-pink-800">Read it yourself and type in the medicines you can supply. Ask the patient to bring the original paper prescription when they collect.</p>
+    </div>
+  );
+}
+
+// After the pharmacy sends prices, update the order on screen.
+function applyQuote(order, rows, note) {
+  const free = rows.some((r) => r.free);
+  const medicines = free
+    ? rows.map((r) => ({ medicine_id: null, medicine_name: r.name, quantity: r.quantity, available: r.available, price: r.available ? Number(r.price) : null }))
+    : order.medicines.map((m) => {
+      const r = rows.find((x) => x.medicine_id === m.medicine_id);
+      return r ? { ...m, available: r.available, price: r.available ? Number(r.price) : null } : m;
+    });
+  return {
+    ...order, status: 'quoted', pharmacy_notes: note, medicines,
+    total_amount: medicines.reduce((s, m) => s + (m.available && m.price != null ? m.price * m.quantity : 0), 0),
+  };
+}
+
+// Photo-only request: the pharmacist types each medicine, quantity and price.
+function QuoteFormFree({ order, onSent, onCannotSupply }) {
+  const blank = () => ({ id: Math.random().toString(36).slice(2), name: '', quantity: 1, available: true, price: '' });
+  const [rows, setRows] = useState(() => (order.medicines?.length
+    ? order.medicines.map((m) => ({ id: Math.random().toString(36).slice(2), name: m.medicine_name, quantity: m.quantity, available: m.available !== false, price: m.price != null ? String(m.price) : '' }))
+    : [blank()]));
+  const [note, setNote] = useState(order.pharmacy_notes || '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const patch = (id, p) => setRows((cur) => cur.map((r) => (r.id === id ? { ...r, ...p } : r)));
+  const total = rows.reduce((s, r) => s + (r.available && Number(r.price) > 0 ? Number(r.price) * (Number(r.quantity) || 1) : 0), 0);
+
+  const send = async () => {
+    setError('');
+    if (rows.some((r) => r.name.trim().length < 2)) return setError('Type the medicine name on every line, or remove the empty line.');
+    if (!rows.some((r) => r.available)) return setError('Mark at least one medicine as available, or choose "Cannot supply".');
+    if (rows.some((r) => r.available && !(Number(r.price) > 0))) return setError('Enter a price for every medicine you have.');
+    setBusy(true);
+    try {
+      const clean = rows.map((r) => ({ name: r.name.trim(), quantity: Math.min(50, Math.max(1, Number(r.quantity) || 1)), available: r.available, price: r.price, free: true }));
+      await db.entities.MedicinePreOrder.quote(order.id, clean, note.trim());
+      onSent(clean, note.trim());
+    } catch (e) {
+      setError(e.message || 'Could not send the prices. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="rounded-xl border border-violet-100 bg-violet-50 p-3 space-y-3">
+      <p className="text-sm font-semibold text-violet-900">Read the prescription, then list your medicines and prices</p>
+      {rows.map((r) => (
+        <div key={r.id} className="rounded-lg bg-white p-3 border border-violet-100 space-y-2">
+          <div className="flex gap-2">
+            <Input value={r.name} onChange={(e) => patch(r.id, { name: e.target.value })} maxLength={100} placeholder="Medicine name and strength" className="h-10 rounded-lg" />
+            <Input type="number" inputMode="numeric" min="1" max="50" value={r.quantity} onChange={(e) => patch(r.id, { quantity: e.target.value })} className="h-10 w-16 rounded-lg" aria-label="Quantity" />
+          </div>
+          <div className="flex gap-2">
+            <button type="button" onClick={() => patch(r.id, { available: true })} className={`flex-1 rounded-lg py-2 text-xs font-medium border ${r.available ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-gray-600 border-gray-200'}`}>I have it</button>
+            <button type="button" onClick={() => patch(r.id, { available: false })} className={`flex-1 rounded-lg py-2 text-xs font-medium border ${!r.available ? 'bg-red-600 text-white border-red-600' : 'bg-white text-gray-600 border-gray-200'}`}>Don't have it</button>
+          </div>
+          {r.available && (
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-gray-600">₹</span>
+              <Input type="number" inputMode="decimal" min="0" step="0.01" value={r.price} onChange={(e) => patch(r.id, { price: e.target.value })} placeholder="Price for 1 pack" className="h-10 rounded-lg" />
+              <span className="text-xs text-gray-500 whitespace-nowrap">each</span>
+            </div>
+          )}
+          {rows.length > 1 && <button type="button" onClick={() => setRows((cur) => cur.filter((x) => x.id !== r.id))} className="text-xs text-red-600">Remove this line</button>}
+        </div>
+      ))}
+      {rows.length < 30 && (
+        <Button type="button" variant="outline" onClick={() => setRows((cur) => [...cur, blank()])} className="w-full rounded-xl bg-white">+ Add another medicine</Button>
+      )}
+      <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="Note for the patient (optional)" className="h-10 rounded-lg bg-white" />
+      <div className="flex items-center justify-between text-sm">
+        <span className="text-gray-600">Total for the patient</span>
+        <span className="font-bold text-violet-800">₹{total.toLocaleString('en-IN')}</span>
+      </div>
+      <p className="text-xs text-gray-500">Charge no more than the MRP printed on the pack.</p>
+      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+      <div className="grid grid-cols-2 gap-2">
+        <Button type="button" onClick={send} disabled={busy} className="rounded-xl bg-violet-600 hover:bg-violet-700">{busy ? 'Sending…' : order.status === 'quoted' ? 'Update prices' : 'Send prices'}</Button>
+        <Button type="button" variant="outline" onClick={onCannotSupply} disabled={busy} className="rounded-xl text-red-600">Cannot supply</Button>
+      </div>
+    </div>
+  );
+}
+
+// Chooses the right form: a photo-only request is typed in by the pharmacist, a normal request is answered line by line.
+function QuoteForm(props) {
+  const photoOnly = !!props.order.rx_photo_path && !(props.order.medicines || []).some((m) => m.medicine_id);
+  return photoOnly ? <QuoteFormFree {...props} /> : <QuoteFormCatalog {...props} />;
+}
+
 // The pharmacy answers a request: for each medicine, do you have it, and at what price per pack?
-function QuoteForm({ order, onSent, onCannotSupply }) {
+function QuoteFormCatalog({ order, onSent, onCannotSupply }) {
   const [rows, setRows] = useState(() => (order.medicines || []).map((m) => ({
     medicine_id: m.medicine_id, name: m.medicine_name, quantity: m.quantity,
     available: m.available !== false,

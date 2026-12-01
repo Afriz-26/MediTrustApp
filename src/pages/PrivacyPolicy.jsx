@@ -18,6 +18,7 @@ export default function PrivacyPolicy() {
           <li><strong>Account information:</strong> name, email address, role (patient, doctor or pharmacy) and your password (kept only in hashed form by our authentication provider, never in readable form).</li>
           <li><strong>Profile information:</strong> phone number, city and, for doctors and pharmacies, professional and business details you enter (for example clinic name, registration or licence number, timings, fees).</li>
           <li><strong>Health information you choose to add:</strong> prescriptions, health records, allergies, medical history and similar details. Add only what you are comfortable storing.</li>
+          <li><strong>Prescription photos:</strong> a photo or PDF of a prescription, only if you choose to send one to a pharmacy.</li>
           <li><strong>Booking data:</strong> appointment requests, token numbers, medicine reservations and notifications.</li>
           <li><strong>Location:</strong> the city you select, and your device location only if you allow it, to show nearby providers.</li>
           <li><strong>AI assistant and voice inputs:</strong> messages you type or speak to the AI assistant, and its replies.</li>
@@ -50,9 +51,9 @@ export default function PrivacyPolicy() {
       <Section title="4. Who your information is shared with">
         <p>We share personal data only with the following, and only for the reason shown:</p>
         <ul className="list-disc pl-5 space-y-1">
-          <li><strong>The doctor or pharmacy you choose:</strong> they see the details needed to serve your booking, reservation or prescription. Nobody else on the platform can see them.</li>
+          <li><strong>The doctor or pharmacy you choose:</strong> they see the details needed to serve your booking, reservation or prescription. Nobody else on the platform can see them. A prescription photo can be opened only by you and the one pharmacy you send it to. It is read by the pharmacist, never by a computer program or AI.</li>
           <li><strong>Supabase:</strong> our database, sign-in and file-storage provider. It stores your account, records and uploaded files on our behalf.</li>
-          <li><strong>Netlify:</strong> our web hosting provider. It delivers the app and handles basic technical request data such as IP address.</li>
+          <li><strong>Cloudflare:</strong> our web hosting provider. It delivers the app and handles basic technical request data such as IP address.</li>
           <li><strong>Google (Gemini):</strong> AI assistant messages, as described in section 3.</li>
           <li><strong>OpenStreetMap services (Nominatim, Photon, Overpass):</strong> place searches and approximate coordinates, to find nearby doctors and pharmacies. No account details are sent.</li>
           <li><strong>Payment provider:</strong> none at present. If we add online payments we will update this policy first.</li>
@@ -82,6 +83,7 @@ export default function PrivacyPolicy() {
           <li><strong>Health records and documents you add:</strong> until you delete them or your account is deleted.</li>
           <li><strong>Appointment and medicine reservation records:</strong> up to 3 years after the visit or pickup, for dispute handling and legal reasons. After a deletion request they are kept without your name and contact details.</li>
           <li><strong>Prescriptions:</strong> the doctor who wrote a prescription may need to keep their own copy for the period required by their profession. We keep it without your name and contact details after your account is deleted.</li>
+          <li><strong>Prescription photos you send to a pharmacy:</strong> until you delete your account, or ask us to remove them sooner.</li>
           <li><strong>AI chat history:</strong> up to 12 months, or until you ask us to delete it.</li>
           <li><strong>Notifications:</strong> up to 90 days.</li>
           <li><strong>Doctor and pharmacy verification details:</strong> while the provider is listed and for 3 years after.</li>
@@ -107,10 +109,11 @@ export default function PrivacyPolicy() {
 
       <Section title="8. Deleting your account">
         <ul className="list-disc pl-5 space-y-1">
-          <li>Email {COMPANY.email} from your account address with the subject "Delete my account".</li>
-          <li>We verify that the request is from you, then confirm the date and what will be removed.</li>
-          <li>Within 30 days we delete your profile, health records, uploaded files, AI chat history, notifications and sign-in. We remove your name and contact details from the booking and prescription records we must keep (see section 6).</li>
-          <li>We email you when it is done. Deletion cannot be undone.</li>
+          <li><strong>Patients:</strong> open Account in the app and choose "Delete my account". It takes effect straight away and cannot be undone.</li>
+          <li><strong>Doctors and pharmacies:</strong> email {COMPANY.email} from your account address with the subject "Delete my account". We confirm it is you and close any open bookings first, then complete the deletion within 30 days.</li>
+          <li><strong>Deleted:</strong> your profile, sign-in, health records and uploaded files, prescription photos, AI chat history, notifications and medical details.</li>
+          <li><strong>Kept without your name:</strong> doctor visit records, prescriptions and medicine requests that the doctor or pharmacy may need to keep. We remove your name, phone, personal notes and photos from them, and open requests are cancelled.</li>
+          <li>Copies held by our hosting provider in its own backups may remain until they expire.</li>
         </ul>
       </Section>
 
