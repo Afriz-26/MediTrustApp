@@ -5,7 +5,8 @@ export const features = {
   adBoosters: false,
   providerPlans: true,
   premiumHealth: false,
-  onlinePayments: false,
+  // Online payments (Razorpay) are switched on per site with the setting VITE_ONLINE_PAYMENTS=true, so test and live can differ.
+  onlinePayments: import.meta.env.VITE_ONLINE_PAYMENTS === 'true',
   // Nearby public OpenStreetMap listings are enabled for provider discovery.
   externalListings: true,
 

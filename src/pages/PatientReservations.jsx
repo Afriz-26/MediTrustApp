@@ -35,7 +35,7 @@ const formatCreatedDate = (value) => {
   return format(new Date(value), 'MMM d, yyyy h:mm a');
 };
 
-const money = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+const money = (n) => `₹${Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 function PatientReservationsContent() {
   const navigate = useNavigate();

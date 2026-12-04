@@ -18,9 +18,11 @@ import DirectoryManager from '@/components/admin/DirectoryManager';
 import AdminAlerts from '@/components/admin/AdminAlerts';
 import AdminPeople from '@/components/admin/AdminPeople';
 import AdminDemand from '@/components/admin/AdminDemand';
+import AdminLaunch from '@/components/admin/AdminLaunch';
 
 const TABS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'launch', label: 'Launch', icon: ShieldCheck },
   { id: 'demand', label: 'Demand', icon: TrendingUp },
   { id: 'patients', label: 'Patients', icon: Users },
   { id: 'doctors', label: 'Doctors', icon: Stethoscope },
@@ -392,6 +394,7 @@ function AdminDashboardContent() {
               </div>
             )}
 
+            {tab === 'launch' && <AdminLaunch />}
             {tab === 'demand' && <AdminDemand />}
             {tab === 'patients' && <AdminPeople kind="patients" />}
             {tab === 'doctors' && <AdminPeople kind="doctors" />}

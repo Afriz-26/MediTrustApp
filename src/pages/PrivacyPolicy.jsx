@@ -56,7 +56,7 @@ export default function PrivacyPolicy() {
           <li><strong>Cloudflare:</strong> our web hosting provider. It delivers the app and handles basic technical request data such as IP address.</li>
           <li><strong>Google (Gemini):</strong> AI assistant messages, as described in section 3.</li>
           <li><strong>OpenStreetMap services (Nominatim, Photon, Overpass):</strong> place searches and approximate coordinates, to find nearby doctors and pharmacies. No account details are sent.</li>
-          <li><strong>Payment provider:</strong> none at present. If we add online payments we will update this policy first.</li>
+          <li><strong>Razorpay (payment provider):</strong> when a doctor or pharmacy pays for a plan online, Razorpay handles the payment (UPI, card or net banking) and tells us whether it succeeded. We never see or store card or bank details. Patients are not charged by MediTrust.</li>
           <li><strong>Authorities:</strong> where required by law or a valid legal order.</li>
         </ul>
         <p>Some of these providers store data on servers outside India.</p>

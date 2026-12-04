@@ -433,7 +433,7 @@ function PreOrdersList({ preOrders, onShowPrescriptions }) {
                   <div className="flex items-center gap-2">
                     <Pill className="w-4 h-4 text-emerald-500" />
                     <span className="text-sm text-gray-600">
-                      {order.medicines?.length || 0} medicines • {order.total_amount == null ? 'Prices not sent yet' : `₹${order.total_amount}`}
+                      {order.medicines?.length || 0} medicines • {order.total_amount == null ? 'Prices not sent yet' : `₹${money2(order.total_amount)}`}
                     </span>
                   </div>
                   <CollapsibleTrigger className="flex items-center gap-1 text-pink-600 text-sm font-medium">
@@ -576,6 +576,10 @@ function RxPhotoViewer({ path }) {
 }
 
 // After the pharmacy sends prices, update the order on screen.
+// Money is always shown with exactly 2 decimals: 151.97 x 3 must read 455.91, never 455.90999999999997.
+const money2 = (n) => Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+
 function applyQuote(order, rows, note) {
   const free = rows.some((r) => r.free);
   const medicines = free
@@ -586,7 +590,7 @@ function applyQuote(order, rows, note) {
     });
   return {
     ...order, status: 'quoted', pharmacy_notes: note, medicines,
-    total_amount: medicines.reduce((s, m) => s + (m.available && m.price != null ? m.price * m.quantity : 0), 0),
+    total_amount: round2(medicines.reduce((s, m) => s + (m.available && m.price != null ? m.price * m.quantity : 0), 0)),
   };
 }
 
@@ -599,8 +603,9 @@ function QuoteFormFree({ order, onSent, onCannotSupply }) {
   const [note, setNote] = useState(order.pharmacy_notes || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [sentMsg, setSentMsg] = useState('');
   const patch = (id, p) => setRows((cur) => cur.map((r) => (r.id === id ? { ...r, ...p } : r)));
-  const total = rows.reduce((s, r) => s + (r.available && Number(r.price) > 0 ? Number(r.price) * (Number(r.quantity) || 1) : 0), 0);
+  const total = round2(rows.reduce((s, r) => s + (r.available && Number(r.price) > 0 ? Number(r.price) * (Number(r.quantity) || 1) : 0), 0));
 
   const send = async () => {
     setError('');
@@ -611,6 +616,7 @@ function QuoteFormFree({ order, onSent, onCannotSupply }) {
     try {
       const clean = rows.map((r) => ({ name: r.name.trim(), quantity: Math.min(50, Math.max(1, Number(r.quantity) || 1)), available: r.available, price: r.price, free: true }));
       await db.entities.MedicinePreOrder.quote(order.id, clean, note.trim());
+      setSentMsg(order.status === 'quoted' ? 'Prices updated and sent to the patient!' : 'Prices sent to the patient!');
       onSent(clean, note.trim());
     } catch (e) {
       setError(e.message || 'Could not send the prices. Please try again.');
@@ -621,6 +627,7 @@ function QuoteFormFree({ order, onSent, onCannotSupply }) {
 
   return (
     <div className="rounded-xl border border-violet-100 bg-violet-50 p-3 space-y-3">
+      {sentMsg && <div role="status" className="rounded-lg border border-emerald-300 bg-emerald-100 p-2.5 text-sm font-semibold text-emerald-800">✓ {sentMsg}</div>}
       <p className="text-sm font-semibold text-violet-900">Read the prescription, then list your medicines and prices</p>
       {rows.map((r) => (
         <div key={r.id} className="rounded-lg bg-white p-3 border border-violet-100 space-y-2">
@@ -648,7 +655,7 @@ function QuoteFormFree({ order, onSent, onCannotSupply }) {
       <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="Note for the patient (optional)" className="h-10 rounded-lg bg-white" />
       <div className="flex items-center justify-between text-sm">
         <span className="text-gray-600">Total for the patient</span>
-        <span className="font-bold text-violet-800">₹{total.toLocaleString('en-IN')}</span>
+        <span className="font-bold text-violet-800">₹{money2(total)}</span>
       </div>
       <p className="text-xs text-gray-500">Charge no more than the MRP printed on the pack.</p>
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
@@ -678,7 +685,8 @@ function QuoteFormCatalog({ order, onSent, onCannotSupply }) {
   const [error, setError] = useState('');
 
   const patch = (i, p) => setRows((cur) => cur.map((r, idx) => (idx === i ? { ...r, ...p } : r)));
-  const total = rows.reduce((s, r) => s + (r.available && Number(r.price) > 0 ? Number(r.price) * r.quantity : 0), 0);
+  const [sentMsg, setSentMsg] = useState('');
+  const total = round2(rows.reduce((s, r) => s + (r.available && Number(r.price) > 0 ? Number(r.price) * r.quantity : 0), 0));
 
   const send = async () => {
     setError('');
@@ -687,6 +695,7 @@ function QuoteFormCatalog({ order, onSent, onCannotSupply }) {
     setBusy(true);
     try {
       await db.entities.MedicinePreOrder.quote(order.id, rows, note.trim());
+      setSentMsg(order.status === 'quoted' ? 'Prices updated and sent to the patient!' : 'Prices sent to the patient!');
       onSent(rows, note.trim());
     } catch (e) {
       setError(e.message || 'Could not send the prices. Please try again.');
@@ -697,6 +706,7 @@ function QuoteFormCatalog({ order, onSent, onCannotSupply }) {
 
   return (
     <div className="rounded-xl border border-violet-100 bg-violet-50 p-3 space-y-3">
+      {sentMsg && <div role="status" className="rounded-lg border border-emerald-300 bg-emerald-100 p-2.5 text-sm font-semibold text-emerald-800">✓ {sentMsg}</div>}
       <p className="text-sm font-semibold text-violet-900">
         {order.status === 'quoted' ? 'Prices sent. You can change them until the patient answers.' : 'Check stock and send your prices'}
       </p>
@@ -726,7 +736,7 @@ function QuoteFormCatalog({ order, onSent, onCannotSupply }) {
       <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="Note for the patient (optional), e.g. a substitute brand" className="h-10 rounded-lg bg-white" />
       <div className="flex items-center justify-between text-sm">
         <span className="text-gray-600">Total for the patient</span>
-        <span className="font-bold text-violet-800">₹{total.toLocaleString('en-IN')}</span>
+        <span className="font-bold text-violet-800">₹{money2(total)}</span>
       </div>
       <p className="text-xs text-gray-500">Prices are yours to set. Charge no more than the MRP printed on the pack.</p>
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}

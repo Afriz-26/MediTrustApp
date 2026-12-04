@@ -41,8 +41,8 @@ export default function ProviderTerms() {
       <Section title="4. Plans, fees and trial">
         <ul className="list-disc pl-5 space-y-1">
           <li>Plan names, prices and what each includes are shown in the app. Only plans marked as available can be bought.</li>
-          <li>During the pilot, a free trial may be offered to early providers. The length is stated to you when you are onboarded.</li>
-          <li>Fees are paid by UPI and the plan is activated manually after we confirm the payment. Plans do not renew automatically.</li>
+          <li>After MediTrust approves you, you get a 14-day free trial. It starts on the day you are approved.</li>
+          <li>After the trial, plan fees are paid online through Razorpay. Your plan starts as soon as the payment is confirmed. Plans do not renew automatically, so you choose to pay again when it ends. If your plan ends, you stop appearing in search and cannot receive new bookings or requests until you pay.</li>
           <li>Refunds follow the Refund Policy. We may change prices for future periods with notice in the app.</li>
         </ul>
       </Section>

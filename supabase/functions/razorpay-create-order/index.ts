@@ -1,0 +1,66 @@
+// Creates a Razorpay order for a provider's subscription. The AMOUNT IS DECIDED HERE on the server,
+// never by the browser, so nobody can pay less by editing the request.
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import { cors, json, razorpayAuth } from './shared.ts';
+
+// Plan prices in rupees. Keep in step with src/config/pricing.js. Only the Basic plan can be bought today.
+const BASIC_MONTHLY = 999;
+const YEARLY_DISCOUNT = 0.2;
+function priceFor(tier: string, cycle: string): number | null {
+  if (tier !== 'basic') return null;
+  return cycle === 'yearly' ? Math.round(BASIC_MONTHLY * 12 * (1 - YEARLY_DISCOUNT)) : BASIC_MONTHLY;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  try {
+    const auth = razorpayAuth();
+    if (!auth) return json({ error: 'Online payments are not switched on yet.' }, 503);
+
+    const url = Deno.env.get('SUPABASE_URL')!;
+    const anon = Deno.env.get('SUPABASE_ANON_KEY')!;
+    const service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+    const userClient = createClient(url, anon, { global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } } });
+    const { data: { user } } = await userClient.auth.getUser();
+    if (!user) return json({ error: 'Please sign in again.' }, 401);
+
+    const body = await req.json().catch(() => ({}));
+    const requestId = String(body.requestId || '');
+    const admin = createClient(url, service);
+    const { data: sr } = await admin.from('subscription_requests')
+      .select('id, provider_user_id, tier, billing_cycle, status').eq('id', requestId).maybeSingle();
+    if (!sr || sr.provider_user_id !== user.id) return json({ error: 'Plan request not found.' }, 404);
+    if (sr.status !== 'pending') return json({ error: 'This plan request has already been handled.' }, 409);
+
+    const rupees = priceFor(sr.tier, sr.billing_cycle);
+    if (!rupees) return json({ error: 'This plan cannot be bought yet.' }, 400);
+    const amountPaise = rupees * 100;
+
+    const res = await fetch('https://api.razorpay.com/v1/orders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: auth },
+      body: JSON.stringify({
+        amount: amountPaise, currency: 'INR', receipt: `sub_${String(sr.id).slice(0, 30)}`,
+        notes: { kind: 'subscription', request_id: sr.id, user_id: user.id },
+      }),
+    });
+    const order = await res.json();
+    if (!res.ok) {
+      console.error('Razorpay order error', JSON.stringify(order));
+      return json({ error: 'Could not start the payment. Please try again.' }, 502);
+    }
+
+    const { error: insertError } = await admin.from('payments').insert({
+      user_id: user.id, kind: 'subscription', reference_id: sr.id, amount_paise: amountPaise, razorpay_order_id: order.id,
+    });
+    if (insertError) {
+      console.error('Could not record payment', insertError.message);
+      return json({ error: 'Could not record the payment. Please try again.' }, 500);
+    }
+
+    return json({ orderId: order.id, amountPaise, currency: 'INR', keyId: Deno.env.get('RAZORPAY_KEY_ID') });
+  } catch (e) {
+    console.error('create-order failed', e);
+    return json({ error: 'Something went wrong. Please try again.' }, 500);
+  }
+});

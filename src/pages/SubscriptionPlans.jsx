@@ -78,10 +78,10 @@ const pharmacyPlans = [
     tagline: 'Get listed and receive pickup reservations',
     benefits: [
       'Listed in the pharmacy section for nearby patients',
-      'Receive medicine pickup reservations',
-      'Manage your stock and prices',
+      'Receive medicine requests and prescription photos from patients',
+      'Set your own prices on every request',
       'Verified pharmacy badge',
-      'Notifications for new reservations',
+      'Notifications for new medicine requests',
     ],
   },
   {

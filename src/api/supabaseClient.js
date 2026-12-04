@@ -661,7 +661,7 @@ const MedicinePreOrder = entity({
         id: r.id, pharmacy_id: r.pharmacy_id, patient_email: r.patient_email, patient_name: r.patient_name || '', patient_phone: r.patient_phone || '',
         pharmacy_name: r.pharmacy_name, osm_name: r.pharmacy_name, osm_address: r.pharmacy_address || '', osm_lat: r.lat, osm_lng: r.lng,
         order_type: 'pickup', preferred_date: dateOnly(r.pickup_date), preferred_time_slot: '', medicines: meds,
-        total_amount: priced.length ? priced.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0) : null,
+        total_amount: priced.length ? Math.round((priced.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0) + Number.EPSILON) * 100) / 100 : null,
         status: r.status, pharmacy_notes: r.pharmacy_note || '', quoted_at: r.quoted_at || null,
         patient_note: r.note || '', rx_photo_path: r.rx_photo_path || '', onboarding_status: 'onboarded', payment_status: 'unpaid', created_date: r.created_at,
       };

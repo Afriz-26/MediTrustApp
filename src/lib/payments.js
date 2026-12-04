@@ -1,6 +1,6 @@
-// Online payment entry point (Razorpay). Inert until features.onlinePayments is true AND the backend exists.
-// Rules: the browser NEVER decides a payment succeeded. Success = the server verified the Razorpay signature.
-import { db } from '@/api/client';
+// Online payment entry point (Razorpay). Inert until features.onlinePayments is true.
+// Rules: the browser NEVER decides a payment succeeded and NEVER decides the amount.
+// The server creates the order at the correct price, and success means the server verified Razorpay's signature.
 import features from '@/config/features';
 
 function loadCheckoutScript() {
@@ -14,36 +14,48 @@ function loadCheckoutScript() {
   });
 }
 
-async function callServer(name, payload) {
-  if (!db.functions || typeof db.functions.invoke !== 'function') {
-    throw new Error('The payment server is not connected yet.');
+// Calls a Supabase Edge Function and turns its error into a readable message.
+async function callServer(name, body) {
+  const { supabase } = await import('@/api/supabaseClient');
+  const { data, error } = await supabase.functions.invoke(name, { body });
+  if (error) {
+    let message = '';
+    try { message = (await error.context?.json?.())?.error || ''; } catch (_) { /* ignore */ }
+    throw new Error(message || 'The payment server could not be reached. Please try again.');
   }
-  return db.functions.invoke(name, payload);
+  return data;
 }
 
 /**
- * purpose: 'subscription' | 'ad_booster' | 'health_premium'
+ * Pay for a provider subscription. `linkedEntityId` is the id of the pending plan request.
  * Resolves only after the SERVER confirms the payment. Rejects on cancel, failure or no server.
  */
-export async function startOnlinePayment({ purpose, amount, description, linkedEntityType, linkedEntityId }) {
+export async function startOnlinePayment({ purpose, description, linkedEntityId, prefillEmail }) {
   if (!features.onlinePayments) throw new Error('Online payments are not enabled yet.');
-  const keyId = import.meta.env.VITE_RAZORPAY_KEY_ID; // public key id only. The secret stays on the server.
-  if (!keyId) throw new Error('Payment is not configured yet.');
-  const order = await callServer('createPaymentOrder', { purpose, amount, linkedEntityType, linkedEntityId });
+  if (purpose !== 'subscription') throw new Error('This kind of payment is not available yet.');
+  if (!linkedEntityId) throw new Error('Choose a plan first.');
+
+  const order = await callServer('razorpay-create-order', { requestId: linkedEntityId });
   await loadCheckoutScript();
+
   const paid = await new Promise((resolve, reject) => {
     const rz = new window.Razorpay({
-      key: keyId, order_id: order.orderId, amount: Math.round(amount * 100), currency: 'INR',
-      name: 'MediTrust', description,
+      key: order.keyId, order_id: order.orderId, amount: order.amountPaise, currency: order.currency,
+      name: 'MediTrust', description: description || 'MediTrust plan',
+      prefill: prefillEmail ? { email: prefillEmail } : undefined,
+      theme: { color: '#0f2a4a' },
       handler: (r) => resolve(r),
       modal: { ondismiss: () => reject(new Error('Payment cancelled.')) },
     });
     rz.on('payment.failed', () => reject(new Error('Payment failed. You were not charged, or the amount will be refunded.')));
     rz.open();
   });
-  const result = await callServer('verifyPayment', {
+
+  const result = await callServer('razorpay-verify', {
     orderId: paid.razorpay_order_id, paymentId: paid.razorpay_payment_id, signature: paid.razorpay_signature,
   });
-  if (!result || result.verified !== true) throw new Error('We could not confirm your payment yet. If money was deducted, it will be reconciled.');
+  if (!result || result.verified !== true) {
+    throw new Error('We could not confirm your payment yet. If money was deducted, it is safe and your plan will be activated shortly.');
+  }
   return result;
 }

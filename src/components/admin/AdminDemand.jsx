@@ -65,10 +65,11 @@ export default function AdminDemand() {
           q('pharmacies', 'id,user_id,name,address,city'),
           q('onboarding_leads', 'id,provider_type,name,phone,address,city,specialization,status,notes'),
           q('lead_requesters', 'lead_id,patient_id,created_at'),
-          q('profiles', 'id,full_name,phone,city,role'),
+          q('profiles', 'id,full_name,phone,city,role,is_test'),
         ]);
         for (const r of [appts, docs, res, pharms, leads, reqs, profs]) if (r.error) throw r.error;
-        if (alive) setRaw({ appts: appts.data, docs: docs.data, res: res.data, pharms: pharms.data, leads: leads.data, reqs: reqs.data, profs: profs.data });
+        const hideRes = await supabase.rpc('hide_test_accounts');
+        if (alive) setRaw({ appts: appts.data, docs: docs.data, res: res.data, pharms: pharms.data, leads: leads.data, reqs: reqs.data, profs: profs.data, hide: hideRes.data === true });
       } catch (e) {
         if (alive) setError(e.message || 'Could not load the report.');
       } finally {
@@ -82,24 +83,28 @@ export default function AdminDemand() {
   const entries = useMemo(() => {
     if (!raw) return [];
     const prof = new Map(raw.profs.map((p) => [p.id, p]));
+    // When test accounts are hidden, their requests and providers are left out of every report.
+    const isHiddenTest = (id) => raw.hide && prof.get(id)?.is_test;
     const out = [];
     for (const d of raw.docs) {
       const owner = prof.get(d.user_id);
+      if (isHiddenTest(d.user_id)) continue;
       out.push({
         key: `doctor:${d.id}`, kind: 'doctor', name: d.display_name || 'Doctor',
         city: titleCase(d.city || owner?.city || ''), phone: owner?.phone || '',
         address: [d.clinic_name, d.clinic_address].filter(Boolean).join(', '), speciality: d.specialization || '',
         status: 'On MediTrust',
-        requests: raw.appts.filter((a) => a.doctor_id === d.id).map((a) => ({ patientId: a.patient_id, date: a.created_at, status: a.status, reason: a.notes || '' })),
+        requests: raw.appts.filter((a) => a.doctor_id === d.id && !isHiddenTest(a.patient_id)).map((a) => ({ patientId: a.patient_id, date: a.created_at, status: a.status, reason: a.notes || '' })),
       });
     }
     for (const p of raw.pharms) {
       const owner = prof.get(p.user_id);
+      if (isHiddenTest(p.user_id)) continue;
       out.push({
         key: `pharmacy:${p.id}`, kind: 'pharmacy', name: p.name || 'Pharmacy',
         city: titleCase(p.city || owner?.city || ''), phone: owner?.phone || '',
         address: p.address || '', speciality: 'Pharmacy', status: 'On MediTrust',
-        requests: raw.res.filter((r) => r.pharmacy_id === p.id).map((r) => ({ patientId: r.patient_id, date: r.created_at, status: r.status, reason: r.note || '' })),
+        requests: raw.res.filter((r) => r.pharmacy_id === p.id && !isHiddenTest(r.patient_id)).map((r) => ({ patientId: r.patient_id, date: r.created_at, status: r.status, reason: r.note || '' })),
       });
     }
     for (const l of raw.leads) {
@@ -107,7 +112,7 @@ export default function AdminDemand() {
         key: `lead:${l.id}`, kind: 'lead', name: l.name, city: titleCase(l.city || ''), phone: l.phone || '',
         address: l.address || '', speciality: l.provider_type === 'pharmacy' ? 'Pharmacy' : (l.specialization || 'Doctor / clinic'),
         status: `Not onboarded (${l.status})`,
-        requests: raw.reqs.filter((r) => r.lead_id === l.id).map((r) => ({ patientId: r.patient_id, date: r.created_at, status: 'asked for this provider', reason: '' })),
+        requests: raw.reqs.filter((r) => r.lead_id === l.id && !isHiddenTest(r.patient_id)).map((r) => ({ patientId: r.patient_id, date: r.created_at, status: 'asked for this provider', reason: '' })),
       });
     }
     return out;

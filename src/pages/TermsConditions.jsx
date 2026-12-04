@@ -67,7 +67,7 @@ export default function TermsConditions() {
       <Section title="7. Payments and plans">
         <p>
           During the pilot, patients are not charged by MediTrust. Doctors and pharmacies may buy a plan under the
-          Provider Terms. Plans are activated manually and do not renew automatically. If we later add online payments,
+          Provider Terms. Plans are paid online through Razorpay and do not renew automatically. If we later charge patients,
           we will update these Terms before they start. See the Refund Policy.
         </p>
       </Section>
