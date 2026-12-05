@@ -286,6 +286,9 @@ function SubscriptionPlansContent() {
       console.error('Subscription purchase failed', e);
       alert(e.message || 'Something went wrong. Please try again.');
       setSelectedPlan(null);
+      // The payment may still have gone through (for example the window closed or the network dropped).
+      // The server switches the plan on by itself, so check a few times and the green banner appears.
+      [4000, 10000, 20000, 40000].forEach((ms) => setTimeout(loadPlanInfo, ms));
     } finally {
       setProcessing(false);
     }

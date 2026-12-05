@@ -45,9 +45,11 @@ export async function startOnlinePayment({ purpose, description, linkedEntityId,
       prefill: prefillEmail ? { email: prefillEmail } : undefined,
       theme: { color: '#0f2a4a' },
       handler: (r) => resolve(r),
-      modal: { ondismiss: () => reject(new Error('Payment cancelled.')) },
+      modal: { ondismiss: () => reject(new Error('The payment window was closed. If money was deducted, your plan switches on by itself within a minute. If not, nothing was charged.')) },
     });
-    rz.on('payment.failed', () => reject(new Error('Payment failed. You were not charged, or the amount will be refunded.')));
+    // A failed attempt does NOT end the payment: Razorpay keeps its window open so the person can try again,
+    // and a later retry can succeed. So we only wait here; success arrives in `handler`, giving up arrives in `ondismiss`.
+    rz.on('payment.failed', () => { /* the window stays open for a retry */ });
     rz.open();
   });
 

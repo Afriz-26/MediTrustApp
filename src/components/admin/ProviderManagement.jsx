@@ -96,7 +96,7 @@ export default function ProviderManagement() {
   const decide = async (p, decision) => {
     const approving = decision === 'approved';
     const question = approving
-      ? `Approve ${p.name}?\n\nThey automatically get a free 14-day trial when approved (once per provider).`
+      ? `Approve ${p.name}?\n\nThe first 5 doctors and first 3 pharmacies get a free 14-day trial automatically. After those spots are full, the provider must pay for a plan before they go live (see Launch tab).`
       : `Reject ${p.name}? They will not be shown to patients.`;
     if (!window.confirm(question)) return;
     setUpdating(p.id);
@@ -107,7 +107,7 @@ export default function ProviderManagement() {
         is_verified: approving,
       });
       setNotice(approving
-        ? `${p.name} approved. Their free 14-day trial has started and they were notified.`
+        ? `${p.name} approved. They were notified (a free 14-day trial starts if a trial spot was free; otherwise they must choose a plan to go live).`
         : `${p.name} rejected.`);
       await load();
     } catch (e) {

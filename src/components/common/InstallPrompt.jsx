@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Download, Share, X, PlusSquare } from 'lucide-react';
+import { Download, Share, X, PlusSquare, Copy } from 'lucide-react';
 
 // Friendly "Install MediTrust" banner.
 // - Android / Chrome: shows an Install button that opens the phone's own install dialog.
@@ -29,6 +29,11 @@ const recentlyDismissed = () => {
 
 export default function InstallPrompt() {
   const [mode, setMode] = useState(null); // null | 'android' | 'ios'
+  const [copied, setCopied] = useState(false);
+
+  const copyLink = async () => {
+    try { await navigator.clipboard.writeText(window.location.origin); setCopied(true); } catch (_) { /* ignore */ }
+  };
 
   useEffect(() => {
     if (isStandalone() || recentlyDismissed()) return undefined;
@@ -79,10 +84,18 @@ export default function InstallPrompt() {
           {mode === 'android' ? (
             <p className="text-xs text-slate-500 mt-0.5">Add it to your home screen to open it like a normal app. It's free.</p>
           ) : (
-            <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
-              Tap <Share className="inline w-3.5 h-3.5 -mt-0.5" /> <b>Share</b> in Safari, then{' '}
-              <PlusSquare className="inline w-3.5 h-3.5 -mt-0.5" /> <b>Add to Home Screen</b>.
-            </p>
+            <>
+              <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                Tap <Share className="inline w-3.5 h-3.5 -mt-0.5" /> <b>Share</b> in Safari, then{' '}
+                <PlusSquare className="inline w-3.5 h-3.5 -mt-0.5" /> <b>Add to Home Screen</b>.
+              </p>
+              <p className="text-xs text-amber-700 mt-1.5 leading-relaxed">
+                Opened this from WhatsApp or another app? It can only be installed from <b>Safari</b>. Tap <b>⋯</b> or the <b>compass</b> icon and choose <b>Open in Safari</b>, or copy the link and paste it in Safari.
+              </p>
+              <button onClick={copyLink} className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700">
+                <Copy className="w-3.5 h-3.5" /> {copied ? 'Link copied' : 'Copy link'}
+              </button>
+            </>
           )}
           {mode === 'android' && (
             <button onClick={install} className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white">

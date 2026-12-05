@@ -9,6 +9,7 @@ const rupees = (paise) => `₹${(Number(paise) / 100).toLocaleString('en-IN', { 
 // Launch controls: one switch hides ALL test accounts from real users (and brings them back). Nothing is deleted.
 export default function AdminLaunch() {
   const [summary, setSummary] = useState(null);
+  const [trials, setTrials] = useState(null);
   const [payments, setPayments] = useState([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -17,13 +18,15 @@ export default function AdminLaunch() {
   const load = useCallback(async () => {
     setError('');
     try {
-      const [s, p] = await Promise.all([
+      const [s, p, t] = await Promise.all([
         supabase.rpc('admin_test_summary'),
         supabase.from('payments').select('id, kind, amount_paise, status, livemode, created_at, paid_at, note, razorpay_payment_id, profiles(full_name, email)')
           .order('created_at', { ascending: false }).limit(25),
+        supabase.rpc('admin_trial_summary'),
       ]);
       if (s.error) throw s.error;
       setSummary(s.data);
+      setTrials(t.error ? null : t.data);
       setPayments(p.error ? [] : (p.data || []));
     } catch (e) {
       setError(e.message || 'Could not load this panel.');
@@ -78,6 +81,36 @@ export default function AdminLaunch() {
               </Button>
             </div>
           </div>
+        </div>
+      )}
+
+      {trials && (
+        <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+          <h2 className="font-bold text-gray-800">Free trial spots</h2>
+          <p className="mt-1 text-sm text-gray-600">
+            Doctors {trials.doctor_used} of {trials.doctor_cap} used · Pharmacies {trials.pharmacy_used} of {trials.pharmacy_cap} used.
+            Providers approved after the spots are full must pay a plan before they go live.
+          </p>
+          {[['On a free trial', trials.on_trial, (r) => `${r.days_left} ${r.days_left === 1 ? 'day' : 'days'} left`, 'Hi, this is MediTrust. Your free trial is ending soon. Please choose a plan in the app so patients can keep finding you.'],
+            ['Need a plan to go live', trials.need_plan, (r) => (r.last_end ? 'plan ended' : 'no plan yet'), 'Hi, this is MediTrust. Your profile is verified. Please choose a plan in the app to go live and start receiving patients.']].map(([title, rows, note, msg]) => (
+            <div key={title} className="mt-4">
+              <p className="text-sm font-semibold text-gray-700">{title} ({rows.length})</p>
+              {rows.length === 0 ? <p className="text-xs text-gray-500 mt-1">Nobody right now.</p> : (
+                <ul className="mt-1 divide-y divide-gray-50 text-sm">
+                  {rows.map((r, i) => {
+                    const digits = String(r.phone || '').replace(/\D/g, '');
+                    const wa = digits ? `https://wa.me/${digits.length === 10 ? '91' + digits : digits}?text=${encodeURIComponent(msg)}` : null;
+                    return (
+                      <li key={i} className="flex items-center gap-2 py-2">
+                        <span className="flex-1 min-w-0 truncate">{r.name} <span className="text-xs text-gray-500">({r.role}) · {note(r)}</span></span>
+                        {wa ? <a href={wa} target="_blank" rel="noreferrer" className="rounded-lg bg-emerald-600 px-3 py-1 text-xs font-semibold text-white">WhatsApp</a> : <span className="text-xs text-gray-400">no phone</span>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          ))}
         </div>
       )}
 
