@@ -1,7 +1,7 @@
 // Creates a Razorpay order for a provider's subscription. The AMOUNT IS DECIDED HERE on the server,
 // never by the browser, so nobody can pay less by editing the request.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { cors, json, razorpayAuth } from './shared.ts';
+import { cors, json, razorpayAuth, describeKeys, secret } from './shared.ts';
 
 // Plan prices in rupees. Keep in step with src/config/pricing.js. Only the Basic plan can be bought today.
 const BASIC_MONTHLY = 999;
@@ -46,8 +46,10 @@ Deno.serve(async (req) => {
     });
     const order = await res.json();
     if (!res.ok) {
-      console.error('Razorpay order error', JSON.stringify(order));
-      return json({ error: 'Could not start the payment. Please try again.' }, 502);
+      // The log shows WHICH kind of key is set and how long it is (never the secret) so a bad key is easy to spot.
+      console.error('Razorpay order error', JSON.stringify(order), describeKeys());
+      const authProblem = /authentication/i.test(String(order?.error?.description || ''));
+      return json({ error: authProblem ? 'Payment setup problem. Please contact MediTrust support.' : 'Could not start the payment. Please try again.' }, 502);
     }
 
     const { error: insertError } = await admin.from('payments').insert({
@@ -58,7 +60,7 @@ Deno.serve(async (req) => {
       return json({ error: 'Could not record the payment. Please try again.' }, 500);
     }
 
-    return json({ orderId: order.id, amountPaise, currency: 'INR', keyId: Deno.env.get('RAZORPAY_KEY_ID') });
+    return json({ orderId: order.id, amountPaise, currency: 'INR', keyId: secret('RAZORPAY_KEY_ID') });
   } catch (e) {
     console.error('create-order failed', e);
     return json({ error: 'Something went wrong. Please try again.' }, 500);

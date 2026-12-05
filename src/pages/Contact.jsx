@@ -61,9 +61,9 @@ function ContactContent() {
           <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex items-start gap-3">
             <div className="w-10 h-10 rounded-lg bg-rose-50 flex items-center justify-center flex-shrink-0"><MapPin className="w-5 h-5 text-rose-600" /></div>
             <div>
-              <h3 className="font-semibold text-slate-800">{COMPANY.legalName}</h3>
-              <p className="text-sm text-slate-600">LLPIN: {COMPANY.llpin}</p>
-              <p className="text-sm text-slate-600">Registered office: {COMPANY.registeredOffice}</p>
+              <h3 className="font-semibold text-slate-800">{COMPANY.operatorLine}</h3>
+              {COMPANY.registrationNumber && <p className="text-sm text-slate-600">Registration no.: {COMPANY.registrationNumber}</p>}
+              {COMPANY.registeredOffice && <p className="text-sm text-slate-600">Registered office: {COMPANY.registeredOffice}</p>}
               <p className="text-sm text-slate-600">Operating in: {COMPANY.operatingCity}</p>
             </div>
           </div>

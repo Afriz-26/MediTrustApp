@@ -46,9 +46,9 @@ export function CompanyCard({ heading = 'Operated by' }) {
   return (
     <div className="mt-3 p-4 bg-slate-50 rounded-xl border border-slate-200">
       <p className="text-xs uppercase tracking-wide text-gray-500">{heading}</p>
-      <p className="font-semibold text-gray-800">{COMPANY.legalName}</p>
-      <p className="text-sm text-gray-600 mt-1">LLPIN: {COMPANY.llpin}</p>
-      <p className="text-sm text-gray-600 mt-1">Registered office: {COMPANY.registeredOffice}</p>
+      <p className="font-semibold text-gray-800">{COMPANY.operatorLine}</p>
+      {COMPANY.registrationNumber && <p className="text-sm text-gray-600 mt-1">Registration no.: {COMPANY.registrationNumber}</p>}
+      {COMPANY.registeredOffice && <p className="text-sm text-gray-600 mt-1">Registered office: {COMPANY.registeredOffice}</p>}
       <p className="text-sm text-gray-600 mt-1">Operating in: {COMPANY.operatingCity}</p>
       <p className="text-sm text-gray-600 mt-1">
         Email: <a href={`mailto:${COMPANY.email}`} className="text-blue-600 hover:underline">{COMPANY.email}</a>

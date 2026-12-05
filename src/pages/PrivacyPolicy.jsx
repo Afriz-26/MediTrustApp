@@ -7,7 +7,7 @@ export default function PrivacyPolicy() {
   return (
     <LegalLayout title="Privacy Policy" icon={Shield}>
       <p>
-        {COMPANY.product} ("we", "us", "our") is a digital healthcare platform run by {COMPANY.legalName}. It helps
+        {COMPANY.product} ("we", "us", "our") is a digital healthcare platform run by {COMPANY.operatorLine}. It helps
         patients find doctors and pharmacies, book appointments, reserve medicines and keep their prescription records.
         This policy explains what personal information we collect, why, who it is shared with, how long we keep it, how
         we protect it, and how you can use your rights. By creating an account you consent to what is described here.
@@ -66,7 +66,7 @@ export default function PrivacyPolicy() {
         <ul className="list-disc pl-5 space-y-1">
           <li>Each person can see only the records they are allowed to see. Patients see their own data, and doctors and pharmacies see only the bookings made with them.</li>
           <li>Connections between your device and our servers are encrypted.</li>
-          <li>Administrator access is limited to authorised people at {COMPANY.legalName} and is used only for support, verification and safety.</li>
+          <li>Administrator access is limited to authorised people working for {COMPANY.product} and is used only for support, verification and safety.</li>
           <li>Uploaded files are kept in private storage, not on public links.</li>
           <li>We review our systems for security problems and fix what we find.</li>
         </ul>

@@ -2,16 +2,16 @@
 // It has no login (Razorpay is not a signed-in user), so it protects itself: the request is accepted ONLY
 // if the signature matches the webhook secret. Anything else is rejected.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { hmacHex, safeEqual } from './shared.ts';
+import { hmacHex, safeEqual, secret } from './shared.ts';
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
-  const secret = Deno.env.get('RAZORPAY_WEBHOOK_SECRET');
-  if (!secret) return new Response('Webhook is not configured', { status: 503 });
+  const webhookSecret = secret('RAZORPAY_WEBHOOK_SECRET');
+  if (!webhookSecret) return new Response('Webhook is not configured', { status: 503 });
 
   const raw = await req.text();
   const signature = req.headers.get('x-razorpay-signature') ?? '';
-  const expected = await hmacHex(secret, raw);
+  const expected = await hmacHex(webhookSecret, raw);
   if (!signature || !safeEqual(expected, signature)) return new Response('Invalid signature', { status: 400 });
 
   let event: any;
