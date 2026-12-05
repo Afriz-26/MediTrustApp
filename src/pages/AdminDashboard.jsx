@@ -274,8 +274,12 @@ function AdminDashboardContent() {
         requests: reqs.filter((r) => r.status === 'pending').length,
         appointments: appts.length,
         orders: ords.length,
-        revenue: payments.filter(p => p.status === 'paid').reduce((s, p) => s + (p.amount || 0), 0),
-        activeSubs: subs.filter(s => s.status === 'active').length,
+        // Real revenue = paid Razorpay payments made with LIVE keys by real (non-test) accounts. Test-mode money is counted separately.
+        revenue: payments.filter(p => p.status === 'paid' && !p.is_test).reduce((s, p) => s + (p.amount || 0), 0),
+        testRevenue: payments.filter(p => p.status === 'paid' && p.is_test).reduce((s, p) => s + (p.amount || 0), 0),
+        // Active Subscriptions = paid plans only. Free trials and test plans are counted apart.
+        activeSubs: subs.filter(s => s.status === 'active' && !['trial', 'test'].includes(s.tier)).length,
+        trialSubs: subs.filter(s => s.status === 'active' && ['trial', 'test'].includes(s.tier)).length,
         activeBoosters: boosters.filter(b => b.status === 'active').length,
       });
       setRequests(reqs);
@@ -367,7 +371,7 @@ function AdminDashboardContent() {
                   <StatCard icon={Bell} label="Pending Requests" value={stats.requests || 0} color="bg-amber-500" onClick={() => setTab('requests')} />
                   <StatCard icon={Calendar} label="Appointments" value={stats.appointments || 0} color="bg-cyan-500" onClick={() => setTab('bookings')} />
                   <StatCard icon={Package} label="Medicine Orders" value={stats.orders || 0} color="bg-rose-500" onClick={() => setTab('orders')} />
-                  <StatCard icon={TrendingUp} label="Revenue (₹)" value={stats.revenue || 0} color="bg-green-600" />
+                  <StatCard icon={TrendingUp} label={stats.testRevenue ? `Revenue (₹) · plus ₹${stats.testRevenue} test money` : 'Revenue (₹)'} value={stats.revenue || 0} color="bg-green-600" onClick={() => setTab('finance')} />
                 </div>
 
                 <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">

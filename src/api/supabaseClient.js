@@ -772,6 +772,11 @@ const SubscriptionBase = entity({
   },
   create: async (d) => {
     const m = await me();
+    // Reuse the provider's open request for the same plan instead of piling up a new one on every click.
+    const open = unwrap(await supabase.from('subscription_requests').select('id')
+      .eq('provider_user_id', m.id).eq('status', 'pending').eq('tier', d.tier).eq('billing_cycle', d.billing_cycle || 'monthly')
+      .order('created_at', { ascending: false }).limit(1));
+    if (open && open[0]) return { id: open[0].id, ...d, status: 'pending' };
     const created = unwrap(await supabase.from('subscription_requests').insert({
       provider_user_id: m.id, provider_type: d.provider_type, tier: d.tier, billing_cycle: d.billing_cycle || 'monthly', amount: d.amount ?? null,
     }).select().single());
@@ -784,6 +789,24 @@ const SubscriptionBase = entity({
     }
     return { id, ...d };
   },
+});
+
+// ───────────────────────── Payment (Razorpay payments, admin Finance tab) ─────────────────────────
+// Amounts are stored in paise; the app shows rupees. `is_test` is true for Test Mode payments (not real money)
+// and for payments made by accounts flagged as test accounts.
+const Payment = entity({
+  readAll: async () => {
+    const rows = unwrap(await supabase.from('payments')
+      .select('id, kind, amount_paise, status, livemode, created_at, paid_at, razorpay_payment_id, note, profiles(email, is_test)')
+      .order('created_at', { ascending: false }).limit(500));
+    return rows.map((p) => ({
+      id: p.id, user_email: p.profiles?.email || '', payment_type: p.kind, amount: Number(p.amount_paise) / 100, status: p.status,
+      is_test: !p.livemode || !!p.profiles?.is_test, razorpay_payment_id: p.razorpay_payment_id || '', note: p.note || '',
+      paid_date: p.paid_at || null, created_date: p.created_at,
+    }));
+  },
+  create: async () => { throw new Error('Payments are recorded by the payment server only.'); },
+  update: async (id, d) => ({ id, ...d }),
 });
 
 // ───────────────────────── ChatMessage (assistant history) ─────────────────────────
@@ -954,7 +977,7 @@ const DirectoryListing = entity({
 
 const registry = {
   UserProfile, DoctorProfile, PharmacyProfile, DoctorSchedule, Appointment, Prescription, Notification,
-  Medicine, PharmacyInventory, MedicinePreOrder, ProviderRequest, Subscription, ChatMessage, DirectoryListing, HealthLog,
+  Medicine, PharmacyInventory, MedicinePreOrder, ProviderRequest, Subscription, Payment, ChatMessage, DirectoryListing, HealthLog,
 };
 const entities = new Proxy(registry, {
   get: (t, name) => t[name] || (t[name] = inertEntity()), // Payment, AdBooster, Review, HealthLog, ... (v1: off)

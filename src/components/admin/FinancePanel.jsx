@@ -83,16 +83,18 @@ export default function FinancePanel({ stats }) {
         <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
           <div className="flex items-center gap-2 mb-2">
             <IndianRupee className="w-5 h-5 text-green-600" />
-            <p className="text-sm text-gray-500">Total Revenue</p>
+            <p className="text-sm text-gray-500">Real Revenue</p>
           </div>
           <p className="text-2xl font-bold text-gray-800">₹{stats?.revenue || 0}</p>
+          {stats?.testRevenue > 0 && <p className="text-xs text-amber-700 mt-1">plus ₹{stats.testRevenue} of TEST money (not real, not counted)</p>}
         </div>
         <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
           <div className="flex items-center gap-2 mb-2">
             <TrendingUp className="w-5 h-5 text-blue-600" />
-            <p className="text-sm text-gray-500">Active Subscriptions</p>
+            <p className="text-sm text-gray-500">Paid Subscriptions</p>
           </div>
           <p className="text-2xl font-bold text-gray-800">{stats?.activeSubs || 0}</p>
+          {stats?.trialSubs > 0 && <p className="text-xs text-gray-500 mt-1">plus {stats.trialSubs} free trial / test plans</p>}
         </div>
         <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
           <div className="flex items-center gap-2 mb-2">
@@ -135,6 +137,7 @@ export default function FinancePanel({ stats }) {
                 <tr>
                   {tab === 'payments' && (
                     <>
+                      <th className="text-left px-4 py-3 font-medium text-gray-600">Date</th>
                       <th className="text-left px-4 py-3 font-medium text-gray-600">User</th>
                       <th className="text-left px-4 py-3 font-medium text-gray-600">Type</th>
                       <th className="text-right px-4 py-3 font-medium text-gray-600">Amount</th>
@@ -166,8 +169,9 @@ export default function FinancePanel({ stats }) {
                   <tr key={r.id} className="hover:bg-gray-50">
                     {tab === 'payments' && (
                       <>
+                        <td className="px-4 py-3 text-gray-500 whitespace-nowrap">{String(r.created_date || '').slice(0, 10)}</td>
                         <td className="px-4 py-3 text-gray-700">{r.user_email}</td>
-                        <td className="px-4 py-3 text-gray-500 capitalize">{(r.payment_type || '').replace('_', ' ')}</td>
+                        <td className="px-4 py-3 text-gray-500 capitalize">{(r.payment_type || '').replace('_', ' ')}{r.is_test && <Badge className="ml-2 bg-amber-100 text-amber-800 text-[10px]">TEST</Badge>}</td>
                         <td className="px-4 py-3 text-right font-semibold text-gray-800">₹{r.amount}</td>
                         <td className="px-4 py-3 text-center"><Badge className={`${statusColor[r.status] || statusColor.pending} text-[10px] capitalize`}>{r.status}</Badge></td>
                       </>

@@ -76,7 +76,8 @@
 
 Do these roughly in order.
 
-- [ ] **Fix and verify the Razorpay test payment.** Last error: `Authentication failed` (502). Functions now clean (trim) the secrets. Redeploy (section 5), then retry as the **TEST DOCTOR or TEST PHARMACY** (not admin/patient; only providers can create plan requests). Pay with Razorpay test details (e.g. UPI `success@razorpay`, or a test card; check Razorpay's test-mode docs). Check: plan active, Admin > Launch shows the payment `paid`, a failed test (`failure@razorpay`) changes nothing, and closing the app right after paying still activates via webhook
+- [x] **Razorpay test payment verified (5 Dec 2026)**: Rs 999 Basic paid as test pharmacy; `payments` row `paid`, request `active`, subscription created. Webhook still to set up (next item)
+- [ ] ~~Fix and verify the Razorpay test payment.~~ Done. Still to test: failed payment (`failure@razorpay`) changes nothing, and closing the app right after paying still activates via webhook
 - [ ] If auth still fails: read the function log line `Razorpay order error ... key_id mode=... id_length=... secret_length=...`. Expected: `mode=test`, id length about 23, secret length about 24. Regenerate the Test keys (the secret is shown only once) and set the secrets again with no spaces
 - [ ] Set up the Razorpay webhook in the dashboard (event `payment.captured`) pointing to `https://sdpudgatuhlripwubacb.supabase.co/functions/v1/razorpay-webhook`, with the same text as `RAZORPAY_WEBHOOK_SECRET`
 - [ ] Two-step verification on business Gmail, Supabase, Cloudflare, GitHub
@@ -139,9 +140,10 @@ If the owner uses a VS Code agent (Cline, Gemini CLI, etc.) while Claude's limit
 - Claude, in a fresh chat, applies/verifies live Supabase changes and deployments, then removes the label.
 
 ### Needs Claude (live changes waiting)
-- Redeploy the 3 Razorpay functions after the secret-cleaning fix, if not already done, and verify the test payment.
+- Redeploy `razorpay-create-order` (adds `livemode` flag + double-payment guard): `supabase functions deploy razorpay-create-order`. The DB migration `20261205000000_payment_sync_livemode_plan_details.sql` is already applied.
 
 ### Agent handoff log (append one line per change: date, who, what)
+- 2026-12-05 Claude: payment sync fix. Cause: the `Payment` entity did not exist in `supabaseClient.js` (empty list => Rs 0, "No payments yet"). Added it; revenue now counts only LIVE-key payments (`payments.livemode`), test money shown separately with TEST badges (Finance, Launch). Subscription status stays `active` (= paid; DB allows only pending/active/cancelled). "Choose Plan" now reuses the open pending request; finalize cancels leftovers. New RPC `my_plan_details`; Select a Plan screen shows green banner + "Active Plan" badge (renewal opens at 5 days left). Admin approve text fixed to 14 days. The admin banner "2 waiting: 2 requests" is patient provider-requests (onboarding_leads), unrelated to payments.
 - 2026-12-04 Claude: operator changed to individual; LLP wording removed from legal pages/PDFs; Razorpay secret cleaning added to functions; subscription_requests policies fixed.
 
 ---

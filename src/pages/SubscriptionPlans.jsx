@@ -117,8 +117,11 @@ const pharmacyPlans = [
 // Map plan IDs to subscription tier enum values
 const PLAN_TIER_MAP = { basic: 'basic', moderate: 'pro', pro: 'elite' };
 
+const fmtDate = (v) => (v ? new Date(v).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : '');
+
 // ── Plan Card ─────────────────────────────────────────────────────────────────
-function PlanCard({ plan, isSelected, onSelect, billingCycle }) {
+// owned = this plan is already paid for (show a green "Active Plan" badge instead of a pay button).
+function PlanCard({ plan, isSelected, onSelect, billingCycle, owned }) {
   const available = AVAILABLE_PLANS[plan.id] !== false;
   const displayPrice = billingCycle === 'yearly' ? Math.round(plan.price * 12 * (1 - YEARLY_DISCOUNT)) : plan.price;
   const priceSuffix = billingCycle === 'yearly' ? '/year' : '/month';
@@ -165,6 +168,11 @@ function PlanCard({ plan, isSelected, onSelect, billingCycle }) {
         ))}
       </div>
 
+      {owned ? (
+        <div className="w-full h-11 rounded-xl bg-emerald-100 text-emerald-700 font-semibold flex items-center justify-center gap-2 border border-emerald-200">
+          <Check className="w-4 h-4" /> Active Plan
+        </div>
+      ) : (
       <Button
         onClick={() => available && onSelect(plan)}
         disabled={!available}
@@ -178,6 +186,7 @@ function PlanCard({ plan, isSelected, onSelect, billingCycle }) {
       >
         {!available ? 'Coming soon' : isSelected ? '✓ Selected' : 'Choose Plan'}
       </Button>
+      )}
     </motion.div>
   );
 }
@@ -191,6 +200,17 @@ function SubscriptionPlansContent() {
   const [processing, setProcessing] = useState(false);
   const [success, setSuccess] = useState(null); // plan object on success
   const [billingCycle, setBillingCycle] = useState('monthly'); // 'monthly' | 'yearly'
+  const [planInfo, setPlanInfo] = useState(null); // what the provider has already paid for / their free trial
+
+  const loadPlanInfo = async () => {
+    try {
+      const { supabase } = await import('@/api/supabaseClient');
+      const { data, error } = await supabase.rpc('my_plan_details');
+      if (!error) setPlanInfo(data);
+    } catch (e) { console.error(e); }
+  };
+  useEffect(() => { loadPlanInfo(); }, []);
+  useEffect(() => { if (success) loadPlanInfo(); }, [success]);
 
   useEffect(() => {
     (async () => {
@@ -224,8 +244,15 @@ function SubscriptionPlansContent() {
 
   const planAmount = (plan) => (billingCycle === 'yearly' ? Math.round(plan.price * 12 * (1 - YEARLY_DISCOUNT)) : plan.price);
 
+  // A plan counts as "owned" while it is paid and has MORE than 5 days left (renewal opens in the last 5 days).
+  const isOwned = (plan) => !!planInfo?.paid_plan && planInfo.paid_plan === PLAN_TIER_MAP[plan.id] && (planInfo.paid_days_left ?? 0) > 5;
+  const paidName = { basic: 'Basic', pro: 'Pro', elite: 'Elite' }[planInfo?.paid_plan] || '';
+  const paidWaiting = planInfo?.paid_starts_at && new Date(planInfo.paid_starts_at) > new Date();
+  const freeLabel = planInfo?.free_plan === 'trial' ? 'Free trial' : 'Test plan';
+
   const handleSelect = async (plan) => {
     if (AVAILABLE_PLANS[plan.id] === false) return;
+    if (isOwned(plan)) return; // already paid: never charge twice
     setSelectedPlan(plan.id);
     setProcessing(true);
     try {
@@ -327,10 +354,37 @@ function SubscriptionPlansContent() {
       </div>
 
       <div className="px-4 py-6 max-w-2xl mx-auto space-y-8">
+        {/* Green confirmation: payment worked / free trial running */}
+        {planInfo?.paid_plan ? (
+          <div role="status" className="bg-emerald-50 border border-emerald-300 rounded-2xl p-4 flex items-start gap-3">
+            <ShieldCheck className="w-6 h-6 text-emerald-600 flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="font-semibold text-emerald-900 text-sm">{paidName} plan paid ✔ Active until {fmtDate(planInfo.paid_ends_at)}</p>
+              {paidWaiting && (
+                <p className="text-xs text-emerald-800 mt-0.5">
+                  Your {planInfo.free_plan === 'trial' ? 'free trial' : 'current plan'} runs until {fmtDate(planInfo.free_ends_at)}. The paid plan starts right after it, so you lose no days.
+                </p>
+              )}
+              <p className="text-xs text-emerald-800 mt-0.5">No need to pay again. You can renew in the last 5 days.</p>
+            </div>
+          </div>
+        ) : planInfo?.free_plan ? (
+          <div role="status" className="bg-emerald-50 border border-emerald-300 rounded-2xl p-4 flex items-start gap-3">
+            <ShieldCheck className="w-6 h-6 text-emerald-600 flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="font-semibold text-emerald-900 text-sm">{freeLabel} active until {fmtDate(planInfo.free_ends_at)}</p>
+              <p className="text-xs text-emerald-800 mt-0.5">{planInfo.free_days_left} {planInfo.free_days_left === 1 ? 'day' : 'days'} left. Pay for a plan any time: it starts after this ends, so you lose no days.</p>
+            </div>
+          </div>
+        ) : null}
+
         {/* How it works */}
         <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3 text-center">
           <p className="text-sm text-amber-800">
-            <span className="font-semibold">💳 How it works:</span> Choose a plan to send your request. Your plan becomes active after MediTrust confirms your payment.
+            <span className="font-semibold">💳 How it works:</span>{' '}
+            {features.onlinePayments
+              ? 'Choose a plan and pay securely online. Your plan is recorded as soon as the payment is confirmed.'
+              : 'Choose a plan to send your request. Your plan becomes active after MediTrust confirms your payment.'}
           </p>
         </div>
 
@@ -363,6 +417,7 @@ function SubscriptionPlansContent() {
                 isSelected={selectedPlan === plan.id}
                 onSelect={handleSelect}
                 billingCycle={billingCycle}
+                owned={isOwned(plan)}
               />
             ))}
           </div>

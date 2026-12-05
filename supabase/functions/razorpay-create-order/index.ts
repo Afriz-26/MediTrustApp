@@ -34,6 +34,12 @@ Deno.serve(async (req) => {
 
     const rupees = priceFor(sr.tier, sr.billing_cycle);
     if (!rupees) return json({ error: 'This plan cannot be bought yet.' }, 400);
+
+    // Stop accidental double payment: a provider who already has a paid plan with more than 5 days left cannot pay again.
+    const renewAfter = new Date(Date.now() + 5 * 86400000).toISOString();
+    const { data: alreadyPaid } = await admin.from('subscriptions').select('id')
+      .eq('provider_user_id', user.id).in('plan', ['basic', 'pro', 'elite']).gt('ends_at', renewAfter).limit(1);
+    if (alreadyPaid && alreadyPaid.length > 0) return json({ error: 'You already have a paid plan. You can renew when it has 5 days or less left.' }, 409);
     const amountPaise = rupees * 100;
 
     const res = await fetch('https://api.razorpay.com/v1/orders', {
@@ -54,6 +60,7 @@ Deno.serve(async (req) => {
 
     const { error: insertError } = await admin.from('payments').insert({
       user_id: user.id, kind: 'subscription', reference_id: sr.id, amount_paise: amountPaise, razorpay_order_id: order.id,
+      livemode: (secret('RAZORPAY_KEY_ID') || '').startsWith('rzp_live_'), // false = Test Mode (not real money)
     });
     if (insertError) {
       console.error('Could not record payment', insertError.message);

@@ -19,7 +19,7 @@ export default function AdminLaunch() {
     try {
       const [s, p] = await Promise.all([
         supabase.rpc('admin_test_summary'),
-        supabase.from('payments').select('id, kind, amount_paise, status, created_at, paid_at, note, razorpay_payment_id, profiles(full_name, email)')
+        supabase.from('payments').select('id, kind, amount_paise, status, livemode, created_at, paid_at, note, razorpay_payment_id, profiles(full_name, email)')
           .order('created_at', { ascending: false }).limit(25),
       ]);
       if (s.error) throw s.error;
@@ -102,7 +102,7 @@ export default function AdminLaunch() {
                   <tr key={p.id}>
                     <td className="py-2 pr-3 whitespace-nowrap">{String(p.created_at).slice(0, 10)}</td>
                     <td className="py-2 pr-3">{p.profiles?.full_name || p.profiles?.email || '—'}</td>
-                    <td className="py-2 pr-3 whitespace-nowrap">{rupees(p.amount_paise)}</td>
+                    <td className="py-2 pr-3 whitespace-nowrap">{rupees(p.amount_paise)}{!p.livemode && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">TEST</span>}</td>
                     <td className="py-2">
                       <span className={p.status === 'paid' ? 'text-emerald-700' : 'text-gray-500'}>{p.status}</span>
                       {p.note && <span className="block text-xs text-amber-700">{p.note}</span>}
