@@ -663,6 +663,7 @@ const MedicinePreOrder = entity({
         order_type: 'pickup', preferred_date: dateOnly(r.pickup_date), preferred_time_slot: '', medicines: meds,
         total_amount: priced.length ? Math.round((priced.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0) + Number.EPSILON) * 100) / 100 : null,
         status: r.status, pharmacy_notes: r.pharmacy_note || '', quoted_at: r.quoted_at || null,
+        pickup_code: r.pickup_code || '', accepted_at: r.accepted_at || null, pharmacy_phone: r.pharmacy_phone || '',
         patient_note: r.note || '', rx_photo_path: r.rx_photo_path || '', onboarding_status: 'onboarded', payment_status: 'unpaid', created_date: r.created_at,
       };
     });
@@ -712,6 +713,9 @@ MedicinePreOrder.quote = async (id, items, note) => {
 MedicinePreOrder.respond = async (id, accept) => {
   if (!UUID_RE.test(id)) throw new Error('This request has no server record.');
   unwrap(await supabase.rpc('respond_to_quote', { p_id: id, p_accept: !!accept }));
+  // Re-read so the new pickup code and receipt details are available right away.
+  const rows = unwrap(await supabase.from('v_reservations').select('pickup_code, accepted_at').eq('id', id).limit(1));
+  return rows[0] || {};
 };
 
 // ───────────────────────── ProviderRequest (patients asking a clinic/pharmacy to join) ─────────────────────────

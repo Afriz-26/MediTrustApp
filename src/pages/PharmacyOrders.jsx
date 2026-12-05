@@ -341,12 +341,16 @@ function PreOrdersList({ preOrders, onShowPrescriptions }) {
   // Three simple tabs for busy shop staff.
   const TABS = [
     { id: 'new', label: 'New requests', statuses: ['pending', 'quoted'], empty: 'No new requests right now.' },
-    { id: 'pack', label: 'Ready to pack', statuses: ['accepted', 'preparing'], empty: 'Nothing to pack. Orders appear here after the patient accepts your prices.' },
-    { id: 'done', label: 'Completed', statuses: ['ready', 'out_for_delivery', 'completed', 'cancelled', 'rejected'], empty: 'Nothing completed yet.' },
+    { id: 'pack', label: 'Pack & pickup', statuses: ['accepted', 'preparing', 'ready'], empty: 'Nothing to pack or hand over. Orders appear here after the patient accepts your prices.' },
+    { id: 'done', label: 'Completed', statuses: ['out_for_delivery', 'completed', 'cancelled', 'rejected'], empty: 'Nothing completed yet.' },
   ];
   const [tab, setTab] = useState('new');
+  const [codeQuery, setCodeQuery] = useState('');
   const currentTab = TABS.find((x) => x.id === tab) || TABS[0];
-  const visible = orders.filter((o) => currentTab.statuses.includes(o.status));
+  const codeDigits = codeQuery.replace(/\D/g, '');
+  const visible = orders
+    .filter((o) => currentTab.statuses.includes(o.status))
+    .filter((o) => !(tab === 'pack' && codeDigits.length >= 2) || String(o.pickup_code || '').replace(/\D/g, '').includes(codeDigits));
 
   return (
     <div className="space-y-4">
@@ -363,6 +367,13 @@ function PreOrdersList({ preOrders, onShowPrescriptions }) {
           );
         })}
       </div>
+      {tab === 'pack' && orders.some((o) => o.pickup_code && ['accepted', 'preparing', 'ready'].includes(o.status)) && (
+        <div className="rounded-2xl border border-gray-200 bg-white p-3">
+          <label htmlFor="code-check" className="text-xs font-semibold text-gray-600">Patient at the counter? Type the code on their receipt</label>
+          <Input id="code-check" value={codeQuery} onChange={(e) => setCodeQuery(e.target.value)} inputMode="numeric" placeholder="e.g. 4829" className="mt-1 h-11 rounded-xl font-mono text-lg tracking-widest" />
+          {codeDigits.length >= 2 && <p className="mt-1 text-xs text-gray-500">{visible.length ? `Showing orders that match ${codeQuery}` : 'No open order has this code. Do not hand over medicines.'}</p>}
+        </div>
+      )}
       {visible.map((order, idx) => {
         const isDeliveryOrder = features.delivery && order.order_type === 'delivery';
         const displayStatus = !features.delivery && order.status === 'preparing'
@@ -411,6 +422,16 @@ function PreOrdersList({ preOrders, onShowPrescriptions }) {
                     {statusLabel}
                   </Badge>
                 </div>
+
+                {order.pickup_code && ['accepted', 'preparing', 'ready'].includes(order.status) && (
+                  <div className="mb-3 rounded-xl border-2 border-emerald-300 bg-emerald-50 p-3 text-center">
+                    <p className="text-xs text-emerald-800">Pickup code</p>
+                    <p className="font-mono text-3xl font-extrabold tracking-widest text-emerald-900">{order.pickup_code}</p>
+                    <p className="mt-1 text-xs text-emerald-800">
+                      When the patient arrives, check this matches the code on their receipt. Then collect <strong>₹{money2(order.total_amount)}</strong> at the counter (UPI or cash) and ask to see the original paper prescription.
+                    </p>
+                  </div>
+                )}
 
                 {/* Slot Info */}
                 <div className="p-3 bg-blue-50 rounded-xl mb-3 border border-blue-100">
@@ -519,7 +540,10 @@ function PreOrdersList({ preOrders, onShowPrescriptions }) {
                     )}
                     {((order.status === 'ready' && !isDeliveryOrder) || order.status === 'out_for_delivery') && (
                       <Button
-                        onClick={() => updateOrderStatus(order.id, 'completed')}
+                        onClick={() => {
+                          if (!isDeliveryOrder && order.pickup_code && !window.confirm(`Code ${order.pickup_code} matched and ₹${money2(order.total_amount)} collected?`)) return;
+                          updateOrderStatus(order.id, 'completed');
+                        }}
                         className="col-span-2 bg-gradient-to-r from-green-500 to-emerald-500 rounded-xl"
                       >
                         {isDeliveryOrder ? 'Mark as Completed' : 'Mark as picked up'}

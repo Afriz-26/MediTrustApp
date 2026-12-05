@@ -17,6 +17,7 @@ import RequestModal from "@/components/provider/RequestModal";
 import { getDirectionsUrl } from "@/lib/maps";
 import { distanceKm } from "@/lib/osm";
 import { getRequestedProviderIds, hasRequestedProvider, isBookable } from "@/lib/providers";
+import { pharmacyMatches, useDebounced } from "@/lib/providerSearch";
 
 function PharmaciesContent() {
   const { t } = useLanguage();
@@ -101,13 +102,16 @@ function PharmaciesContent() {
     localStorage.setItem("meditrust_location", JSON.stringify(clean));
   };
 
-  const filteredVerified = verifiedPharmacies.filter((p) => {
-    // No distance cut-off: with only a few providers, hiding far or unlocated ones makes the list look empty.
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
-    const haystack = [p.name, p.owner_name, p.city, p.state, p.address].join(' ').toLowerCase();
-    return haystack.includes(q);
-  });
+  const filteredVerified = verifiedPharmacies.filter((p) => pharmacyMatches(p, searchQuery));
+
+  // The public map is only a fallback. If a MediTrust pharmacy matches what was typed, do not start the slow map
+  // unless the person asks for it. Waits until they stop typing.
+  const settledQuery = useDebounced(searchQuery, 600);
+  const [forceMap, setForceMap] = useState(false);
+  useEffect(() => { setForceMap(false); }, [settledQuery]);
+  const partnerHit = settledQuery.trim().length > 0 && verifiedPharmacies.some((p) => pharmacyMatches(p, settledQuery));
+  const showMap = !partnerHit || forceMap;
+  const partners = verifiedPharmacies.map((p) => ({ name: p.name, lat: p.lat, lng: p.lng }));
 
   const handleProviderSelect = (provider) => {
     setRequestProvider(provider);
@@ -298,15 +302,27 @@ function PharmaciesContent() {
               Know a good pharmacy that is not listed above? Tell us and we will invite them to join MediTrust. Pharmacies you see above can take your reservation right away.
             </p>
           </div>
-          <ProviderMap
-            center={[locationLat, locationLng]}
-            type="pharmacy"
-            radius={12000}
-            onProviderSelect={handleProviderSelect}
-            requestedProviderIds={requestedProviderIds}
-            compact
-            searchQuery={searchQuery}
-          />
+          {showMap ? (
+            <ProviderMap
+              center={[locationLat, locationLng]}
+              type="pharmacy"
+              radius={12000}
+              onProviderSelect={handleProviderSelect}
+              requestedProviderIds={requestedProviderIds}
+              compact
+              searchQuery={searchQuery}
+              partners={partners}
+            />
+          ) : (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-center">
+              <p className="text-sm text-emerald-800">
+                {filteredVerified.length === 1 ? 'We found this pharmacy on MediTrust above.' : `We found ${filteredVerified.length} pharmacies on MediTrust above.`}
+              </p>
+              <Button type="button" variant="outline" size="sm" className="mt-2 rounded-xl bg-white" onClick={() => setForceMap(true)}>
+                Looking for another pharmacy? Search the map
+              </Button>
+            </div>
+          )}
         </div>
       </div>
 

@@ -18,29 +18,9 @@ import RequestModal from "@/components/provider/RequestModal";
 import { getDirectionsUrl } from "@/lib/maps";
 import { distanceKm } from "@/lib/osm";
 import { getRequestedProviderIds, hasRequestedProvider, isBookable } from "@/lib/providers";
+import { doctorMatches, useDebounced } from "@/lib/providerSearch";
 
-// Map common search terms to DoctorProfile specialization enum values
-const SPEC_SEARCH_MAP = {
-  general: 'general_physician', physician: 'general_physician', gp: 'general_physician', medicine: 'general_physician',
-  cardio: 'cardiologist', cardiologist: 'cardiologist', heart: 'cardiologist',
-  derma: 'dermatologist', dermatologist: 'dermatologist', skin: 'dermatologist',
-  neuro: 'neurologist', neurologist: 'neurologist', brain: 'neurologist', nerve: 'neurologist',
-  ortho: 'orthopedic', orthopedic: 'orthopedic', orthopaedic: 'orthopedic', bone: 'orthopedic', joint: 'orthopedic',
-  pediatric: 'pediatrician', pediatrician: 'pediatrician', child: 'pediatrician', kids: 'pediatrician',
-  psych: 'psychiatrist', psychiatrist: 'psychiatrist', mental: 'psychiatrist',
-  gyno: 'gynecologist', gynecologist: 'gynecologist', women: 'gynecologist',
-  ophthal: 'ophthalmologist', ophthalmologist: 'ophthalmologist', eye: 'ophthalmologist',
-  dental: 'dentist', dentist: 'dentist', teeth: 'dentist',
-  ent: 'ent', ear: 'ent', nose: 'ent', throat: 'ent',
-};
-
-function findSpecialization(query) {
-  const q = query.toLowerCase().trim();
-  for (const [key, spec] of Object.entries(SPEC_SEARCH_MAP)) {
-    if (q.includes(key)) return spec;
-  }
-  return null;
-}
+// Typed words that mean a speciality (cardiologist, dentist...) live in src/lib/providerSearch.js
 
 const SPEC_LABELS = {
   general_physician: 'General Physician', cardiologist: 'Cardiologist', dermatologist: 'Dermatologist',
@@ -125,17 +105,17 @@ function FindDoctorsContent() {
     localStorage.setItem("meditrust_location", JSON.stringify(clean));
   };
 
-  // Filter verified doctors by search query
-  const specFilter = findSpecialization(searchQuery);
-  const filteredVerified = verifiedDoctors.filter((d) => {
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
-    // If search matches a specialization, filter by it
-    if (specFilter && d.specialization !== specFilter) return false;
-    // Also match by name, hospital, city
-    const haystack = [d.name, d.hospital_name, d.city, d.state, SPEC_LABELS[d.specialization] || ''].join(' ').toLowerCase();
-    return haystack.includes(q) || (specFilter && d.specialization === specFilter);
-  });
+  // Filter verified doctors by search query: every typed word must match the name, clinic, area or speciality.
+  const filteredVerified = verifiedDoctors.filter((d) => doctorMatches(d, searchQuery, SPEC_LABELS));
+
+  // The public map is only a fallback. If a MediTrust partner matches what was typed, do not start the slow map
+  // unless the person asks for it. Waits until they stop typing.
+  const settledQuery = useDebounced(searchQuery, 600);
+  const [forceMap, setForceMap] = useState(false);
+  useEffect(() => { setForceMap(false); }, [settledQuery]);
+  const partnerHit = settledQuery.trim().length > 0 && verifiedDoctors.some((d) => doctorMatches(d, settledQuery, SPEC_LABELS));
+  const showMap = !partnerHit || forceMap;
+  const partners = verifiedDoctors.map((d) => ({ name: d.hospital_name, altName: d.name, lat: d.lat, lng: d.lng }));
 
   const handleProviderSelect = (provider) => {
     setRequestProvider(provider);
@@ -308,14 +288,26 @@ function FindDoctorsContent() {
               Know a good doctor or clinic that is not listed above? Tell us and we will invite them to join MediTrust. Doctors you see above can be booked right away.
             </p>
           </div>
-          <ProviderMap
-            center={[location.lat, location.lng]}
-            type="doctors"
-            onProviderSelect={handleProviderSelect}
-            requestedProviderIds={requestedProviderIds}
-            compact
-            searchQuery={searchQuery}
-          />
+          {showMap ? (
+            <ProviderMap
+              center={[location.lat, location.lng]}
+              type="doctors"
+              onProviderSelect={handleProviderSelect}
+              requestedProviderIds={requestedProviderIds}
+              compact
+              searchQuery={searchQuery}
+              partners={partners}
+            />
+          ) : (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-center">
+              <p className="text-sm text-emerald-800">
+                {filteredVerified.length === 1 ? 'We found this doctor on MediTrust above.' : `We found ${filteredVerified.length} doctors on MediTrust above.`}
+              </p>
+              <Button type="button" variant="outline" size="sm" className="mt-2 rounded-xl bg-white" onClick={() => setForceMap(true)}>
+                Looking for someone else? Search the map
+              </Button>
+            </div>
+          )}
         </div>
       </div>
 

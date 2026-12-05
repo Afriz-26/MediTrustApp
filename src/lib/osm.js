@@ -438,6 +438,8 @@ async function searchRadius(providerType, lat, lng, radius, {
  * type: "doctors" | "pharmacy"
  * radius in meters. If few results, the search widens to 20 km, and if still nothing to 40 km (tag search only).
  */
+const backgroundRefreshes = new Set();
+
 export async function fetchNearbyProviders(lat, lng, type, radius = 8000, { forceRefresh = false } = {}) {
   const providerType = type === "doctors" ? "doctor" : type;
   const cacheKey = `osm_v7_${providerType}_${lat.toFixed(3)}_${lng.toFixed(3)}_${radius}`;
@@ -447,6 +449,18 @@ export async function fetchNearbyProviders(lat, lng, type, radius = 8000, { forc
       if (cached) {
         const parsed = JSON.parse(cached);
         if (parsed && parsed.expiry > Date.now()) return parsed.data;
+        // Older than the normal time but under 7 days: show the saved list instantly, and refresh it quietly
+        // in the background for next time. This is what makes a repeat visit open the map in under a second.
+        const savedAt = parsed?.savedAt || parsed?.expiry || 0;
+        if (parsed && Array.isArray(parsed.data) && parsed.data.length && Date.now() - savedAt < 7 * 24 * 60 * 60 * 1000) {
+          if (!backgroundRefreshes.has(cacheKey)) {
+            backgroundRefreshes.add(cacheKey);
+            fetchNearbyProviders(lat, lng, type, radius, { forceRefresh: true })
+              .catch(() => {})
+              .finally(() => backgroundRefreshes.delete(cacheKey));
+          }
+          return parsed.data;
+        }
       }
     } catch (error) {
       console.warn("Nearby provider cache is unavailable.", error);
@@ -484,6 +498,7 @@ export async function fetchNearbyProviders(lat, lng, type, radius = 8000, { forc
     try {
       localStorage.setItem(cacheKey, JSON.stringify({
         data: list,
+        savedAt: Date.now(),
         expiry: Date.now() + (list.length ? 6 * 60 : 2) * 60 * 1000,
       }));
     } catch (error) {
@@ -522,7 +537,7 @@ export async function fetchNearbyProviders(lat, lng, type, radius = 8000, { forc
 
   if (list.length > 0) {
     try {
-      localStorage.setItem(cacheKey, JSON.stringify({ data: list, expiry: Date.now() + 6 * 60 * 60 * 1000 }));
+      localStorage.setItem(cacheKey, JSON.stringify({ data: list, savedAt: Date.now(), expiry: Date.now() + 6 * 60 * 60 * 1000 }));
     } catch (error) {
       console.warn("Nearby provider results could not be cached.", error);
     }

@@ -5,11 +5,12 @@ import { distanceKm } from "@/lib/osm";
 import { getDirectionsUrl } from "@/lib/maps";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { placeMatches } from "@/lib/providerSearch";
 
 // MediTrust's own directory of local clinics/pharmacies that are not on the platform yet.
 // Fills the gaps OpenStreetMap has in small towns. Added by the MediTrust team (admin).
 // Shows nothing at all when there are no listings, so it never gets in the way.
-export default function DirectoryListings({ kind, center, maxKm = 60, limit = 12 }) {
+export default function DirectoryListings({ kind, center, maxKm = 60, limit = 12, searchQuery = "" }) {
   const [rows, setRows] = useState([]);
 
   useEffect(() => {
@@ -30,6 +31,7 @@ export default function DirectoryListings({ kind, center, maxKm = 60, limit = 12
         : null,
     }))
     .filter((r) => r.distance == null || r.distance <= maxKm)
+    .filter((r) => placeMatches(r, searchQuery)) // a typed name searches MediTrust's own directory too
     .sort((a, b) => (a.distance ?? 1e9) - (b.distance ?? 1e9))
     .slice(0, limit);
 

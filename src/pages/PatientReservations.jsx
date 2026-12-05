@@ -7,6 +7,9 @@ import { format } from 'date-fns';
 import { createPageUrl } from '@/utils';
 import { getDirectionsUrl } from '@/lib/maps';
 import { Button } from '@/components/ui/button';
+import ReservationReceipt from '@/components/common/ReservationReceipt';
+
+const ACTIVE_STATUSES = ['pending', 'quoted', 'accepted', 'preparing', 'ready'];
 
 const statusLabels = {
   pending: 'Waiting for prices',
@@ -97,9 +100,11 @@ function PatientReservationsContent() {
     setBusyId(reservation.id);
     setActionError('');
     try {
-      await db.entities.MedicinePreOrder.respond(reservation.id, accept);
+      const result = await db.entities.MedicinePreOrder.respond(reservation.id, accept);
       setReservations((current) => current.map((item) =>
-        item.id === reservation.id ? { ...item, status: accept ? 'accepted' : 'cancelled' } : item));
+        item.id === reservation.id
+          ? { ...item, status: accept ? 'accepted' : 'cancelled', ...(accept ? { pickup_code: result?.pickup_code || item.pickup_code, accepted_at: result?.accepted_at || new Date().toISOString() } : {}) }
+          : item));
     } catch (e) {
       console.error('Failed to answer the price quote.', e);
       setActionError(e.message || 'Could not send your answer. Please try again.');
@@ -108,6 +113,13 @@ function PatientReservationsContent() {
       setBusyId('');
     }
   };
+
+  // Open orders first (so the receipt with the pickup code is at the top), older ones after.
+  const ordered = [...reservations].sort((a, b) => {
+    const aa = ACTIVE_STATUSES.includes(String(a.status).toLowerCase()) ? 0 : 1;
+    const bb = ACTIVE_STATUSES.includes(String(b.status).toLowerCase()) ? 0 : 1;
+    return aa - bb;
+  });
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-pink-50 via-white to-rose-50 pb-10">
@@ -144,15 +156,21 @@ function PatientReservationsContent() {
               Find pharmacies
             </Button>
           </div>
-        ) : reservations.map((reservation) => {
+        ) : ordered.map((reservation, idx) => {
           const status = String(reservation.status || 'pending').toLowerCase();
+          const isActive = ACTIVE_STATUSES.includes(status);
+          const prevActive = idx > 0 && ACTIVE_STATUSES.includes(String(ordered[idx - 1].status).toLowerCase());
+          const heading = idx === 0 && isActive ? 'Active orders' : (!isActive && (idx === 0 || prevActive) ? 'Earlier requests' : null);
+          const showReceipt = !!reservation.pickup_code && ['accepted', 'preparing', 'ready'].includes(status);
           const pharmacy = reservation.pharmacy;
           const directionsUrl = getDirectionsUrl(reservation.osm_lat ?? pharmacy?.lat, reservation.osm_lng ?? pharmacy?.lng);
           const meds = Array.isArray(reservation.medicines) ? reservation.medicines : [];
           const hasQuote = ['quoted', 'accepted', 'preparing', 'ready', 'completed'].includes(status);
           const canCancel = ['pending', 'quoted', 'accepted'].includes(status);
           return (
-            <article key={reservation.id} className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+            <React.Fragment key={reservation.id}>
+            {heading && <h2 className="pt-2 text-sm font-semibold uppercase tracking-wide text-gray-500">{heading}</h2>}
+            <article className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h2 className="font-semibold text-gray-800">{reservation.pharmacy_name || 'Pharmacy'}</h2>
@@ -191,12 +209,14 @@ function PatientReservationsContent() {
                 </p>
               )}
 
-              {hasQuote && reservation.total_amount != null && (
+              {hasQuote && reservation.total_amount != null && !showReceipt && (
                 <div className="mt-3 flex items-center justify-between border-t border-gray-100 pt-3">
                   <span className="font-semibold text-gray-800">Total to pay at the pharmacy</span>
                   <span className="font-bold text-pink-600">{money(reservation.total_amount)}</span>
                 </div>
               )}
+
+              <ReservationReceipt order={reservation} pharmacy={pharmacy} />
 
               {reservation.pharmacy_notes && hasQuote && (
                 <p className="mt-2 rounded-lg bg-gray-50 p-2 text-xs text-gray-600">Pharmacy note: {reservation.pharmacy_notes}</p>
@@ -243,6 +263,7 @@ function PatientReservationsContent() {
                 </div>
               </div>
             </article>
+            </React.Fragment>
           );
         })}
       </main>

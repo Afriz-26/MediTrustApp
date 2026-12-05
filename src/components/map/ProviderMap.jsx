@@ -7,6 +7,7 @@ import { Loader2, MapPin, Stethoscope, Pill as PillIcon, Phone, ShieldCheck, Use
 import { fetchNearbyProviders, distanceKm } from "@/lib/osm";
 import { buildExternalId } from "@/lib/providerRequests";
 import { getDirectionsUrl, getMapsSearchUrl } from "@/lib/maps";
+import { placeMatches, isSamePartner } from "@/lib/providerSearch";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -34,7 +35,7 @@ export default function ProviderMap(props) {
   return (
     <div className="space-y-4">
       {/* MediTrust's own local directory: covers towns where OpenStreetMap has little or no data */}
-      <DirectoryListings kind={kind} center={props.center} />
+      <DirectoryListings kind={kind} center={props.center} searchQuery={props.searchQuery} />
       {features.externalListings
         ? <ProviderMapInner {...props} />
         : <ManualRequestCard type={kind} />}
@@ -42,7 +43,7 @@ export default function ProviderMap(props) {
   );
 }
 
-function ProviderMapInner({ center, type, onProviderSelect, requestedProviderIds = new Set(), radius = 6000, compact = false, searchQuery = "" }) {
+function ProviderMapInner({ center, type, onProviderSelect, requestedProviderIds = new Set(), radius = 6000, compact = false, searchQuery = "", partners = [] }) {
   const [providers, setProviders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -142,13 +143,9 @@ function ProviderMapInner({ center, type, onProviderSelect, requestedProviderIds
     setSelected(enrich(p));
   };
 
-  // Filter providers by search query (name, specialization, address)
-  const filteredProviders = providers.filter((p) => {
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
-    const haystack = [p.name, p.specialization, p.facility_name, p.osm_address].join(' ').toLowerCase();
-    return haystack.includes(q);
-  });
+  // Filter the public map listings by what was typed (name, speciality, address), and leave out places that are
+  // already MediTrust partners: those are shown at the top of the page with a Book / Order button.
+  const filteredProviders = providers.filter((p) => placeMatches(p, searchQuery) && !isSamePartner(p, partners, distanceKm));
 
   const mapHeight = compact ? (expanded ? "400px" : "240px") : "420px";
   const farthestKm = providers.reduce((max, provider) => Math.max(max, provider.distance || 0), 0);
