@@ -1,6 +1,6 @@
 import { db } from '@/api/client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Calendar, MapPin, Package, Pill, RefreshCw, CheckCircle2, XCircle } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
@@ -79,6 +79,18 @@ function PatientReservationsContent() {
   useEffect(() => {
     loadReservations();
   }, [loadReservations]);
+
+  // An accepted order should always have a pickup code. If one is missing (slow network), look again once.
+  const retriedCodes = useRef(false);
+  useEffect(() => {
+    const missing = reservations.some((r) => ['accepted', 'preparing', 'ready'].includes(String(r.status).toLowerCase()) && !r.pickup_code);
+    if (missing && !retriedCodes.current) {
+      retriedCodes.current = true;
+      const t = setTimeout(loadReservations, 1500);
+      return () => clearTimeout(t);
+    }
+    return undefined;
+  }, [reservations, loadReservations]);
 
   const cancelReservation = async (reservation) => {
     if (!window.confirm('Cancel this medicine request?')) return;
@@ -183,7 +195,15 @@ function PatientReservationsContent() {
                 </span>
               </div>
 
-              <div className="mt-4 space-y-2">
+              {/* The receipt comes first: the patient opens this screen to find the pickup code. */}
+              <ReservationReceipt order={reservation} pharmacy={pharmacy} />
+              {['accepted', 'preparing', 'ready'].includes(status) && !reservation.pickup_code && (
+                <p role="status" className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
+                  Getting your pickup code… If it does not appear, tap the refresh button at the top.
+                </p>
+              )}
+
+              <div className={`mt-4 space-y-2 ${showReceipt ? 'hidden' : ''}`}>
                 {meds.map((medicine, index) => {
                   const notAvailable = hasQuote && medicine.available === false;
                   return (
@@ -215,8 +235,6 @@ function PatientReservationsContent() {
                   <span className="font-bold text-pink-600">{money(reservation.total_amount)}</span>
                 </div>
               )}
-
-              <ReservationReceipt order={reservation} pharmacy={pharmacy} />
 
               {reservation.pharmacy_notes && hasQuote && (
                 <p className="mt-2 rounded-lg bg-gray-50 p-2 text-xs text-gray-600">Pharmacy note: {reservation.pharmacy_notes}</p>

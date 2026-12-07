@@ -49,6 +49,9 @@ export default function TermsConditions() {
         <ul className="list-disc pl-5 space-y-1">
           <li>You ask a pharmacy for medicines. The pharmacy checks what it has and replies with its own prices. Nothing is bought until you accept those prices.</li>
           <li>You can accept or decline the prices. After you accept, the pharmacy prepares your order and tells you when it is ready.</li>
+          <li>When you accept, your reservation gets a <strong>pickup code</strong> (for example MT-4829) and a <strong>Reservation Receipt</strong> in the app. Show the code at the pharmacy when you collect. The pharmacy checks that it matches your order.</li>
+          <li>The receipt only identifies your reservation and the prices the pharmacy confirmed. It is <strong>not proof of payment</strong> and not a tax invoice. Do not share your code with others. How long a pharmacy keeps your order ready is up to that pharmacy, so collect it promptly or call them.</li>
+          <li>Carry your original paper prescription. The pharmacy may ask to see it before handing over medicines.</li>
           <li>You pay the pharmacy directly when you collect. MediTrust does not take payment for medicines during the pilot.</li>
           <li>Prices, stock and substitutes are decided by the pharmacy. Pharmacies must not charge more than the MRP printed on the pack.</li>
           <li>Prescription-only medicines need a valid prescription and are dispensed at the pharmacist's discretion.</li>

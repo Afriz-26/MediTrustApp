@@ -15,6 +15,8 @@ export default defineConfig(({ mode }) => {
 
   return {
   logLevel: 'info',
+  // Shown on the Account page so we can tell which build a phone is really running.
+  define: { __BUILD_ID__: JSON.stringify(new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC') },
   plugins: [
     react(),
   ],

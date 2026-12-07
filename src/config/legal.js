@@ -16,7 +16,7 @@ export const COMPANY = {
   phoneHref: '+918328620294',
   grievanceOfficer: 'Shaik Afriz',
   // Bump this whenever any legal page text changes.
-  lastUpdated: '4 December 2026',
+  lastUpdated: '5 December 2026',
 };
 
 export default COMPANY;

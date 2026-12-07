@@ -8,6 +8,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 import { LanguageProvider } from "@/components/ui/LanguageContext";
 import { DataEmpty, DataError } from '@/components/common/DataState';
+import { useAuth } from '@/lib/AuthContext';
+import { notificationTarget, ROLE_HOME } from '@/lib/notificationRoutes';
 
 const typeConfig = {
   provider_onboarded: { icon: Stethoscope, color: "text-blue-500", bg: "bg-blue-100" },
@@ -20,6 +22,8 @@ const typeConfig = {
 
 function NotificationsContent() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const role = user?.role;
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -48,15 +52,8 @@ function NotificationsContent() {
   }, []);
 
   const markRead = async (n) => {
-    const reservationNotification = n.type === 'order_ready'
-      || /\b(medicine|reservation|pre[- ]?order|pickup)\b/i.test(`${n.title || ''} ${n.message || ''}`);
-    const prescriptionNotification = n.type === 'prescription_ready'
-      || /\bprescription\b/i.test(`${n.title || ''} ${n.message || ''}`);
-    const destination = reservationNotification
-      ? createPageUrl('PatientReservations')
-      : prescriptionNotification
-        ? createPageUrl('PatientPrescriptions')
-        : n.link;
+    // Open the screen that matches this person's role (a pharmacy's order goes to Pharmacy Orders, a patient's to My medicine requests).
+    const destination = notificationTarget(n, role);
     if (n.is_read) {
       if (destination) navigate(destination);
       return;
@@ -117,7 +114,7 @@ function NotificationsContent() {
     <div className="min-h-screen bg-gradient-to-b from-slate-50 to-white">
       <div className="bg-white border-b border-gray-100 px-4 py-4 sticky top-0 z-10">
         <div className="max-w-2xl mx-auto flex items-center gap-4">
-          <Link to={createPageUrl('PatientDashboard')} className="p-2 -ml-2"><ArrowLeft className="w-6 h-6 text-gray-600" /></Link>
+          <Link to={createPageUrl(ROLE_HOME[role] || 'PatientDashboard')} className="p-2 -ml-2"><ArrowLeft className="w-6 h-6 text-gray-600" /></Link>
           <h1 className="font-semibold text-gray-800 flex items-center gap-2"><Bell className="w-5 h-5" /> Notifications</h1>
           {unreadCount > 0 && (
             <button onClick={markAllRead} className="ml-auto text-sm text-blue-600">Mark all read</button>
@@ -166,7 +163,7 @@ function NotificationsContent() {
                         {!n.is_read && <span className="w-2 h-2 rounded-full bg-blue-500 flex-shrink-0" />}
                       </div>
                       <p className="text-sm text-gray-500 mt-0.5">{n.message}</p>
-                      {n.link && <p className="text-xs text-blue-500 mt-1.5">Tap to view →</p>}
+                      {notificationTarget(n, role) && <p className="text-xs text-blue-500 mt-1.5">Tap to view →</p>}
                     </div>
                   </button>
                   <button

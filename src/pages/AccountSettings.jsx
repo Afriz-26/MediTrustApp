@@ -137,6 +137,7 @@ export default function AccountSettings() {
         </div>
 
         <LegalLinks />
+        <p className="text-center text-[11px] text-gray-400">App version: {typeof __BUILD_ID__ !== 'undefined' ? __BUILD_ID__ : 'development'}</p>
       </div>
     </div>
   );

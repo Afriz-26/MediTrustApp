@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Bell, X, Volume2, VolumeX } from "lucide-react";
 import { db } from "@/api/client";
 import { useAuth } from "@/lib/AuthContext";
+import { notificationTarget } from "@/lib/notificationRoutes";
 
 // Plays a chime and shows a banner when a NEW notification arrives, on every dashboard (patient, doctor, pharmacy, admin).
 // Works while the app is open (including as an installed PWA). Notifications are written by the database, so the text
@@ -30,7 +31,7 @@ function playChime(ctx) {
 }
 
 export default function NotificationListener() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const navigate = useNavigate();
   const [banner, setBanner] = useState(null);
   const [muted, setMuted] = useState(() => {
@@ -70,7 +71,7 @@ export default function NotificationListener() {
       if (fresh.length === 0) return;
 
       const latest = fresh[0];
-      setBanner({ id: latest.id, title: latest.title, message: latest.message, link: latest.link, more: fresh.length - 1 });
+      setBanner({ id: latest.id, title: latest.title, message: latest.message, link: latest.link, type: latest.type, more: fresh.length - 1 });
       clearTimeout(hideTimer.current);
       hideTimer.current = setTimeout(() => setBanner(null), 9000);
 
@@ -102,9 +103,11 @@ export default function NotificationListener() {
   };
 
   const open = () => {
-    const link = banner?.link;
+    const current = banner;
     setBanner(null);
-    navigate(link && link.startsWith("/") ? link : "/Notifications");
+    // Several new notifications: show the list. One: open the screen for it, for this person's role.
+    const target = current && current.more === 0 ? notificationTarget(current, user?.role) : null;
+    navigate(target || "/Notifications");
   };
 
   if (!isAuthenticated || !banner) return null;
