@@ -32,8 +32,21 @@ Deno.serve(async (req) => {
     if (!sr || sr.provider_user_id !== user.id) return json({ error: 'Plan request not found.' }, 404);
     if (sr.status !== 'pending') return json({ error: 'This plan request has already been handled.' }, 409);
 
-    const rupees = priceFor(sr.tier, sr.billing_cycle);
+    let rupees = priceFor(sr.tier, sr.billing_cycle);
     if (!rupees) return json({ error: 'This plan cannot be bought yet.' }, 400);
+
+    // TEMPORARY LIVE CHECK (inert unless both secrets are set). Lets ONE named TEST account pay Rs 1 to 10 with the live keys,
+    // so the owner can prove real money works. It never applies to real providers: the account must be flagged is_test.
+    // To switch it off, delete the two secrets LIVE_CHECK_USER_ID and LIVE_CHECK_RUPEES. The public price (999) is never changed.
+    const checkUser = (secret('LIVE_CHECK_USER_ID') || '').trim();
+    const checkRupees = Number((secret('LIVE_CHECK_RUPEES') || '').trim());
+    if (checkUser && checkUser === user.id && Number.isInteger(checkRupees) && checkRupees >= 1 && checkRupees <= 10) {
+      const { data: prof } = await admin.from('profiles').select('is_test').eq('id', user.id).maybeSingle();
+      if (prof?.is_test === true) {
+        rupees = checkRupees;
+        console.warn(`LIVE CHECK price in use: Rs ${rupees} for the test account`);
+      }
+    }
 
     // Stop accidental double payment: a provider who already has a paid plan with more than 5 days left cannot pay again.
     const renewAfter = new Date(Date.now() + 5 * 86400000).toISOString();
