@@ -125,16 +125,27 @@ function WelcomeContent() {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.8 }}
-          className="mt-8"
+          className="mt-8 space-y-3"
         >
-          <Button 
-            onClick={() => selectedRole && navigate(`/SignIn?role=${selectedRole}`)}
-            className="w-full h-14 text-lg font-semibold bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-700 hover:to-sky-600 rounded-2xl shadow-lg hover:shadow-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+          <Button
+            onClick={() => selectedRole && navigate(`/SignIn?role=${selectedRole}&mode=signup`)}
+            className="w-full h-14 text-lg font-semibold bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-700 hover:to-teal-600 rounded-2xl shadow-lg hover:shadow-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed"
             disabled={!selectedRole}
           >
-            {t('login')}
+            Create New Account
             <ArrowRight className="w-5 h-5 ml-2" />
           </Button>
+          <Button
+            variant="outline"
+            onClick={() => selectedRole && navigate(`/SignIn?role=${selectedRole}&mode=signin`)}
+            className="w-full h-14 text-base font-semibold rounded-2xl border-2 border-blue-600 text-blue-700 bg-white hover:bg-blue-50 disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled={!selectedRole}
+          >
+            Already have an account? Sign In
+          </Button>
+          {!selectedRole && (
+            <p className="text-center text-xs text-gray-500">First choose Patient, Doctor or Pharmacy above.</p>
+          )}
         </motion.div>
 
         {/* Disclaimer */}

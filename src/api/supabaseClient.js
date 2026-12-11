@@ -1010,6 +1010,27 @@ const auth = {
     const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/ResetPassword` });
     if (error) throw new Error(error.message);
   },
+  // Is "Continue with Google" switched on in Supabase (Authentication > Sign In / Providers)? The sign-in screen only
+  // shows the Google button when this is true, so it can never be a button that fails.
+  async googleEnabled() {
+    try {
+      const res = await fetch(`${URL}/auth/v1/settings`, { headers: { apikey: KEY } });
+      if (!res.ok) return false;
+      const settings = await res.json();
+      return settings?.external?.google === true;
+    } catch (_) {
+      return false;
+    }
+  },
+  // Google sign-in creates a PATIENT account (the database trigger gives every sign-up without a role 'patient').
+  // Doctors and pharmacies must register with email so they can be verified.
+  async signInWithGoogle() {
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: `${window.location.origin}/`, queryParams: { prompt: 'select_account' } },
+    });
+    if (error) throw new Error(error.message);
+  },
   // True when the signed-in user has finished their profile (so we can skip the onboarding form).
   async isOnboarded() {
     const m = await me();

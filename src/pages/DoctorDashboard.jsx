@@ -15,6 +15,7 @@ import StatCard from '@/components/common/StatCard';
 import FeatureCard from '@/components/common/FeatureCard';
 import { useLanguage, LanguageProvider } from '@/components/ui/LanguageContext';
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { getInitials } from '@/lib/initials';
 import { Badge } from "@/components/ui/badge";
 
 import { format } from 'date-fns';
@@ -125,7 +126,7 @@ function DoctorDashboardContent() {
             <div className="flex items-center gap-3">
               <Avatar className="w-12 h-12 border-2 border-white/50">
                 <AvatarFallback className="bg-white/20 text-white font-semibold">
-                  {user?.full_name?.charAt(0) || 'D'}
+                  {getInitials(user?.full_name, user?.email, 'D')}
                 </AvatarFallback>
               </Avatar>
               <div>
@@ -178,7 +179,7 @@ function DoctorDashboardContent() {
                 <div key={apt.id} className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl">
                   <Avatar className="w-10 h-10">
                     <AvatarFallback className="bg-blue-100 text-blue-600 font-medium">
-                      {apt.patient_name?.charAt(0) || '?'}
+                      {getInitials(apt.patient_name, '', '?')}
                     </AvatarFallback>
                   </Avatar>
                   <div className="flex-1">

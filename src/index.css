@@ -127,3 +127,24 @@
     max-width: 100%;
   }
 }
+
+/* ── Light colours only (phone "dark mode" must never make typed text invisible) ── */
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  /* Plain dark text on every text box, picker and dropdown. Classes like text-white on a specific box still win. */
+  input,
+  textarea,
+  select {
+    color: #111827;
+    caret-color: #111827;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: #9ca3af;
+    opacity: 1;
+  }
+}

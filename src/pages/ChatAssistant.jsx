@@ -56,6 +56,17 @@ function ChatContent() {
   const [voiceMode, setVoiceMode] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [speechError, setSpeechError] = useState('');
+  // "Tinglish" (Telugu + English mix) is a reply style for the assistant only. It does not change the app's own language.
+  const [tinglish, setTinglish] = useState(() => {
+    try { return localStorage.getItem('meditrust_chat_tinglish') === '1'; } catch (_) { return false; }
+  });
+  const chatLang = tinglish ? 'tinglish' : language;
+  const changeChatLanguage = (value) => {
+    const on = value === 'tinglish';
+    setTinglish(on);
+    try { localStorage.setItem('meditrust_chat_tinglish', on ? '1' : '0'); } catch (_) { /* ignore */ }
+    if (!on) changeLanguage(value);
+  };
   const scrollRef = useRef(null);
   const inputRef = useRef(null);
   const messagesLoadedRef = useRef(false);
@@ -65,9 +76,9 @@ function ChatContent() {
   const startListeningRef = useRef(null);
   const voiceRestartTimerRef = useRef(null);
 
-  const RECOG_LANG = { en: 'en-IN', hi: 'hi-IN', te: 'te-IN', ta: 'ta-IN' };
+  const RECOG_LANG = { en: 'en-IN', hi: 'hi-IN', te: 'te-IN', ta: 'ta-IN', tinglish: 'te-IN' };
   const { isListening, error: voiceError, interimTranscript, isSupported: voiceSupported, startListening, stopListening, clearError: clearVoiceError } = useSpeechRecognition({
-    language: RECOG_LANG[language] || 'en-IN',
+    language: RECOG_LANG[chatLang] || 'en-IN',
     onResult: (text) => {
       setInput(text);
       if (voiceModeRef.current) {
@@ -109,7 +120,7 @@ function ChatContent() {
     }
     window.speechSynthesis.cancel();
     const utterance = new window.SpeechSynthesisUtterance(cleaned);
-    utterance.lang = RECOG_LANG[language] || 'en-IN';
+    utterance.lang = RECOG_LANG[chatLang] || 'en-IN';
     utterance.rate = 0.95;
     const localePrefix = utterance.lang.split('-')[0];
     const voices = window.speechSynthesis.getVoices();
@@ -128,7 +139,7 @@ function ChatContent() {
     setSpeechError('');
     setIsSpeaking(true);
     window.speechSynthesis.speak(utterance);
-  }, [language]);
+  }, [chatLang]);
   speakResponseRef.current = speakResponse;
 
   const stopVoiceConversation = useCallback(() => {
@@ -218,7 +229,7 @@ function ChatContent() {
     try {
       const result = await sendChatMessage({
         message: text,
-        language,
+        language: chatLang,
         history: messages.slice(-20),
       });
       const assistantMsg = {
@@ -263,7 +274,7 @@ function ChatContent() {
     } finally {
       setIsLoading(false);
     }
-  }, [messages, userEmail, sessionId, language, isLoading]);
+  }, [messages, userEmail, sessionId, chatLang, isLoading]);
   sendMessageRef.current = sendMessage;
 
   const startVoiceConversation = () => {
@@ -473,13 +484,14 @@ function ChatContent() {
             <label className="sr-only" htmlFor="assistant-language">Assistant language</label>
             <select
               id="assistant-language"
-              value={language}
-              onChange={(event) => changeLanguage(event.target.value)}
-              className="w-[84px] flex-shrink-0 rounded-lg border border-gray-200 bg-white px-1.5 py-2 text-xs text-gray-700"
+              value={chatLang}
+              onChange={(event) => changeChatLanguage(event.target.value)}
+              className="w-[92px] flex-shrink-0 rounded-lg border border-gray-200 bg-white px-1.5 py-2 text-xs text-gray-700"
             >
               <option value="en">English</option>
               <option value="hi">Hindi</option>
               <option value="te">Telugu</option>
+              <option value="tinglish">Tinglish</option>
               <option value="ta">Tamil</option>
             </select>
             <button
@@ -505,7 +517,9 @@ function ChatContent() {
         <div className="px-4 py-2 max-w-3xl mx-auto w-full">
           <Disclaimer compact />
           <p className="mt-1 text-center text-xs text-red-600">In an emergency call 108.</p>
-          <p className="mt-1 text-center text-[11px] text-gray-400">Speech recognition uses the selected language.</p>
+          <p className="mt-1 text-center text-[11px] text-gray-400">
+            {tinglish ? 'Tinglish: replies in everyday Telugu mixed with simple English words. The microphone listens in Telugu.' : 'Speech recognition uses the selected language.'}
+          </p>
         </div>
 
         {/* Chat Messages */}
@@ -670,7 +684,7 @@ function ChatContent() {
         {/* Input */}
         <div className="bg-white border-t border-gray-100 p-4 sticky bottom-0" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))' }}>
           <div className="max-w-3xl mx-auto flex gap-2 items-end">
-            <div className="flex-1 min-w-0 flex items-end border border-gray-200 rounded-xl focus-within:border-blue-400">
+            <div className="flex-1 min-w-0 flex items-end border border-gray-200 bg-white rounded-xl focus-within:border-blue-400">
               <textarea
                 ref={inputRef}
                 value={input}
@@ -678,7 +692,7 @@ function ChatContent() {
                 onKeyDown={handleKeyDown}
                 placeholder="Type a message… (Enter to send)"
                 rows={1}
-                className="flex-1 min-w-0 resize-none rounded-xl px-4 py-3 text-sm focus:outline-none max-h-32"
+                className="flex-1 min-w-0 resize-none rounded-xl bg-white px-4 py-3 text-sm text-gray-900 placeholder:text-gray-400 caret-gray-900 focus:outline-none max-h-32"
                 style={{ minHeight: '48px' }}
               />
               {voiceSupported && (

@@ -13,6 +13,7 @@ import features from '@/config/features';
 import featureFlags from '@/config/features';
 import { useLanguage, LanguageProvider } from '@/components/ui/LanguageContext';
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { getInitials } from '@/lib/initials';
 
 import BottomNav from '@/components/common/BottomNav';
 
@@ -114,7 +115,7 @@ function DashboardContent() {
             <Link to={createPageUrl('Onboarding')} aria-label="Profile" className="flex items-center gap-3 text-left">
               <Avatar className="w-12 h-12 border-2 border-white/50">
                 <AvatarFallback className="bg-white/20 text-white font-semibold">
-                  {user?.name?.charAt(0) || 'U'}
+                  {getInitials(user?.full_name || user?.name, user?.email)}
                 </AvatarFallback>
               </Avatar>
               <div>

@@ -4,7 +4,16 @@
 import { db } from '@/api/client';
 import features from '@/config/features';
 
-const LANG_NAMES = { en: "English", hi: "Hindi", te: "Telugu", ta: "Tamil" };
+const LANG_NAMES = { en: "English", hi: "Hindi", te: "Telugu", ta: "Tamil", tinglish: "Tinglish (Telugu + English mix)" };
+
+// Style guide for the "Tinglish" option: how people in Tirupati and across Andhra Pradesh really talk.
+const TINGLISH_STYLE = `LANGUAGE STYLE: TINGLISH (this OVERRIDES any other language rule). The user chose Tinglish, so ALWAYS reply in it:
+- Write the way a friendly, educated local talks to a neighbour: everyday spoken Telugu mixed naturally with simple English words, like "Appointment book చేయాలంటే Find Doctors లోకి వెళ్లండి, అక్కడ doctor ని select చేసి time slot ఎంచుకోండి." or "Headache రెండు మూడు రోజులు తగ్గకపోతే doctor ని కలవడం మంచిది."
+- Write Telugu words in Telugu script and keep English words in English letters (so a Telugu voice can read it aloud).
+- Keep common English words for medical and app things: fever, doctor, tablet, medicine, pharmacy, appointment, prescription, report, scan, BP, sugar, test, hospital, token, symptoms. Do NOT replace them with rare or bookish Telugu words.
+- Use simple spoken Telugu, not formal textbook Telugu. Be warm and respectful (మీరు / మీ). Short sentences.
+- If the user writes Telugu in English letters (like "naaku fever vachindi"), reply in the same English-letter style, still mixing English words naturally.
+- The safety rules below still apply fully: educational information only, no diagnosis, no prescribing, advise a doctor when needed, and tell the user to call 108 for emergencies.`;
 
 // ── Session management ──────────────────────────────────────────────────────
 export function getSessionId() {
@@ -136,13 +145,14 @@ function classifyComplexity(message) {
 // ── System prompt builder ────────────────────────────────────────────────────
 function buildSystemPrompt(language, isComplex) {
   const langName = LANG_NAMES[language] || "English";
+  const tinglish = language === "tinglish";
   let context = `You are MediTrust AI, a warm, capable multilingual assistant for Indian users. Hold a natural, respectful conversation, answer general questions directly, and help users navigate MediTrust. Use plain language and avoid sounding scripted.
 
 CRITICAL RULES:
-1. Reply in the language of the user's latest message. Use ${langName} only if the language is unclear or mixed.
+1. ${tinglish ? "Reply in Tinglish as described under LANGUAGE STYLE below." : `Reply in the language of the user's latest message. Use ${langName} only if the language is unclear or mixed.`}
 2. Never diagnose, prescribe, or recommend changing prescribed treatment. Give general medical education and encourage licensed care when appropriate.
 3. Be honest about uncertainty and do not claim live web search or verified current information.
-4. Respond naturally to greetings and follow the user's conversational tone; don't force disclaimers or follow-up questions on unrelated topics.`;
+4. Respond naturally to greetings and follow the user's conversational tone; don't force disclaimers or follow-up questions on unrelated topics.${tinglish ? `\n\n${TINGLISH_STYLE}` : ""}`;
 
   if (isComplex) {
     context += `
@@ -192,11 +202,11 @@ ${conversation ? `RECENT CONVERSATION:\n${conversation}\n\n` : ""}
 USER'S NEW MESSAGE:
 ${message}
 
-Reply naturally in the latest user's language and use earlier messages to keep continuity. Don't repeat the conversation or the question. For medical information only, include a brief safety note and don't diagnose or prescribe. For app-navigation questions, give the next useful step. Suggest a follow-up only when it genuinely helps; otherwise return an empty array.`;
+Reply naturally in ${language === "tinglish" ? "Tinglish (Telugu + English mix, as described above)" : "the latest user's language"} and use earlier messages to keep continuity. Don't repeat the conversation or the question. For medical information only, include a brief safety note and don't diagnose or prescribe. For app-navigation questions, give the next useful step. Suggest a follow-up only when it genuinely helps; otherwise return an empty array.`;
 
   const response = await db.integrations.Core.InvokeLLM({
     prompt: fullPrompt,
-    max_output_tokens: isComplex ? 640 : 256,
+    max_output_tokens: language === "en" ? (isComplex ? 640 : 256) : (isComplex ? 1024 : 512), // Telugu, Hindi and Tamil use many more tokens per word; a short limit cuts the reply off
     response_json_schema: {
       type: "object",
       properties: {

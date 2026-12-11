@@ -14,6 +14,7 @@ import StatCard from '@/components/common/StatCard';
 import FeatureCard from '@/components/common/FeatureCard';
 import { useLanguage, LanguageProvider } from '@/components/ui/LanguageContext';
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { getInitials } from '@/lib/initials';
 import { Badge } from "@/components/ui/badge";
 
 import { format } from 'date-fns';
@@ -138,7 +139,7 @@ function PharmacyDashboardContent() {
             <div className="flex items-center gap-3">
               <Avatar className="w-12 h-12 border-2 border-white/50">
                 <AvatarFallback className="bg-white/20 text-white font-semibold">
-                  {pharmacyName?.charAt(0) || 'P'}
+                  {getInitials(pharmacyName, user?.email, 'P')}
                 </AvatarFallback>
               </Avatar>
               <div>

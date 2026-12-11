@@ -31,6 +31,7 @@ function SignInContent() {
   const [notice, setNotice] = useState('');
   const [checking, setChecking] = useState(true);
   const [agreed, setAgreed] = useState(false);
+  const [googleOn, setGoogleOn] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -38,6 +39,9 @@ function SignInContent() {
     if (['patient', 'doctor', 'pharmacy'].includes(role)) {
       setSelectedRole(role);
     }
+    if (params.get('mode') === 'signup') setMode('signup');
+    // The Google button is only shown when Google sign-in is switched on in Supabase.
+    Promise.resolve(db.auth.googleEnabled?.()).then((on) => setGoogleOn(on === true)).catch(() => {});
     db.auth.isAuthenticated().then((authed) => {
       // Signed-in users are redirected to their home page by the route guard.
       if (!authed) setChecking(false);
@@ -122,6 +126,21 @@ function SignInContent() {
     }
   };
 
+  const switchMode = (next) => { setMode(next); setError(''); setNotice(''); setPassword(''); };
+
+  // Google creates a patient account. New people must accept the Terms first (the tick box on the Create tab).
+  const googleSignIn = async () => {
+    setError(''); setNotice('');
+    if (mode === 'signup' && !agreed) { setError('Please tick the box to accept the Terms and Privacy Policy.'); return; }
+    setBusy(true);
+    try {
+      await db.auth.signInWithGoogle(); // the browser leaves for Google and comes back signed in
+    } catch (err) {
+      setError(err.message || 'Could not start Google sign-in. Please use email instead.');
+      setBusy(false);
+    }
+  };
+
   const forgot = async () => {
     setError(''); setNotice('');
     if (!email.trim()) { setError('Enter your email above first.'); return; }
@@ -158,7 +177,20 @@ function SignInContent() {
           <Logo size="default" showTagline={false} />
         </motion.div>
 
-        {isSignup && (
+        {/* Two big, clear choices for first-time visitors */}
+        <div role="tablist" aria-label="Sign in or create account" className="grid grid-cols-2 gap-2 mb-4">
+          <button type="button" role="tab" aria-selected={!isSignup} onClick={() => switchMode('signin')}
+            className={`h-12 rounded-xl text-sm font-semibold border-2 transition-all ${!isSignup ? 'bg-blue-600 border-blue-600 text-white shadow-md' : 'bg-white border-gray-200 text-gray-600'}`}>
+            Sign In
+          </button>
+          <button type="button" role="tab" aria-selected={isSignup} onClick={() => switchMode('signup')}
+            className={`h-12 rounded-xl text-sm font-semibold border-2 transition-all ${isSignup ? 'bg-emerald-600 border-emerald-600 text-white shadow-md' : 'bg-white border-gray-200 text-gray-600'}`}>
+            Create New Account
+          </button>
+        </div>
+
+        <p className="text-center text-xs text-gray-500 mb-2">I am a</p>
+        {(
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="flex bg-gray-100 rounded-2xl p-1.5 mb-5">
             {roles.map((role) => (
               <button key={role.id} type="button" onClick={() => setSelectedRole(role.id)}
@@ -171,9 +203,9 @@ function SignInContent() {
         )}
 
         <motion.form onSubmit={submit} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} className="bg-white rounded-3xl p-6 shadow-lg border border-gray-100">
-          <h2 className="text-xl font-bold text-gray-800 mb-1 text-center">{isSignup ? 'Create your account' : t('welcome')}</h2>
+          <h2 className="text-xl font-bold text-gray-800 mb-1 text-center">{isSignup ? 'Create your free account' : 'Welcome back'}</h2>
           <p className="text-sm text-gray-500 text-center mb-5">
-            {isSignup ? 'Sign up as a patient, doctor or pharmacy.' : 'Sign in to your Medi Trust account.'}
+            {isSignup ? 'New to MediTrust? It takes about a minute.' : 'Already registered? Sign in with your email and password.'}
           </p>
 
           <div className="space-y-3">
@@ -210,15 +242,41 @@ function SignInContent() {
 
           <Button type="submit" disabled={busy}
             className="w-full h-12 mt-4 text-base font-semibold bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-700 hover:to-sky-600 rounded-xl">
-            {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : (<>{isSignup ? <UserPlus className="w-5 h-5 mr-2" /> : <LogIn className="w-5 h-5 mr-2" />}{isSignup ? 'Create Account' : t('login')}</>)}
+            {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : (<>{isSignup ? <UserPlus className="w-5 h-5 mr-2" /> : <LogIn className="w-5 h-5 mr-2" />}{isSignup ? 'Create Account' : 'Sign In'}</>)}
           </Button>
 
-          <div className="flex items-center justify-between mt-4 text-sm">
-            <button type="button" className="text-blue-600 font-medium" onClick={() => { setMode(isSignup ? 'signin' : 'signup'); setError(''); setNotice(''); }}>
-              {isSignup ? 'I already have an account' : 'Create an account'}
+          {/* Google: patients only. Shown only when Google sign-in is switched on in Supabase. */}
+          {googleOn && selectedRole === 'patient' && !USE_MOCK && (
+            <>
+              <div className="flex items-center gap-3 my-4" aria-hidden="true">
+                <span className="h-px flex-1 bg-gray-200" /><span className="text-xs text-gray-400">or</span><span className="h-px flex-1 bg-gray-200" />
+              </div>
+              <button type="button" onClick={googleSignIn} disabled={busy}
+                className="w-full h-12 rounded-xl border border-gray-300 bg-white text-gray-800 font-semibold text-base flex items-center justify-center gap-3 hover:bg-gray-50 disabled:opacity-60">
+                <svg viewBox="0 0 48 48" className="w-5 h-5" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.5-4.2 7-10.3 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.4 0 20.1 0 24s.9 7.6 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.3 0 11.6-2.1 15.5-5.7l-7.6-5.9c-2.1 1.4-4.8 2.3-7.9 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>
+                {isSignup ? 'Sign up with Google' : 'Continue with Google'}
+              </button>
+              {!isSignup && (
+                <p className="mt-2 text-[11px] text-gray-400 text-center">
+                  By continuing with Google you agree to our{' '}
+                  <Link to={createPageUrl('TermsConditions')} target="_blank" className="underline">Terms</Link> and{' '}
+                  <Link to={createPageUrl('PrivacyPolicy')} target="_blank" className="underline">Privacy Policy</Link>.
+                </p>
+              )}
+            </>
+          )}
+
+          <div className="mt-4 text-sm text-center text-gray-600">
+            {isSignup ? 'Already have an account? ' : 'New to MediTrust? '}
+            <button type="button" className="text-blue-600 font-semibold underline" onClick={() => switchMode(isSignup ? 'signin' : 'signup')}>
+              {isSignup ? 'Sign In' : 'Create New Account'}
             </button>
-            {!isSignup && <button type="button" className="text-gray-500" onClick={forgot}>Forgot password?</button>}
           </div>
+          {!isSignup && (
+            <div className="mt-2 text-sm text-center">
+              <button type="button" className="text-gray-500" onClick={forgot}>Forgot password?</button>
+            </div>
+          )}
 
           <div className="flex items-center gap-2 mt-5 text-xs text-gray-400 justify-center">
             <ShieldCheck className="w-4 h-4" />
