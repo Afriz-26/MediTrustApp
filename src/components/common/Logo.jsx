@@ -2,7 +2,7 @@ import React from 'react';
 import { Shield, Heart } from 'lucide-react';
 import { useLanguage } from '../ui/LanguageContext';
 
-export default function Logo({ size = 'default', showTagline = true }) {
+export default function Logo({ size = 'default', showTagline = true, onColor = false }) {
   const { t } = useLanguage();
   
   const sizes = {
@@ -23,7 +23,7 @@ export default function Logo({ size = 'default', showTagline = true }) {
           <Heart className="absolute w-1/4 h-1/4 text-white/90 bottom-1/4 right-1/4" strokeWidth={2.5} />
         </div>
       </div>
-      <h1 className={`${s.title} font-bold bg-gradient-to-r from-blue-700 via-sky-600 to-emerald-600 bg-clip-text text-transparent mt-3`}>
+      <h1 className={`${s.title} font-bold mt-3 ${onColor ? 'text-white' : 'bg-gradient-to-r from-blue-700 via-sky-600 to-emerald-600 bg-clip-text text-transparent'}`}>
         {t('appName')}
       </h1>
       {showTagline && (

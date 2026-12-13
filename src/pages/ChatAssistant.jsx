@@ -77,7 +77,7 @@ function ChatContent() {
   const voiceRestartTimerRef = useRef(null);
 
   const RECOG_LANG = { en: 'en-IN', hi: 'hi-IN', te: 'te-IN', ta: 'ta-IN', tinglish: 'te-IN' };
-  const { isListening, error: voiceError, interimTranscript, isSupported: voiceSupported, startListening, stopListening, clearError: clearVoiceError } = useSpeechRecognition({
+  const { isListening, error: voiceError, interimTranscript, isSupported: voiceSupported, micBlocked, startListening, stopListening, clearError: clearVoiceError } = useSpeechRecognition({
     language: RECOG_LANG[chatLang] || 'en-IN',
     onResult: (text) => {
       setInput(text);
@@ -662,8 +662,31 @@ function ChatContent() {
           </div>
         )}
 
+        {/* Microphone switched off: the phone only asks ONCE per app, so after "Block" the person must allow it in settings */}
+        {micBlocked && (
+          <div className="px-4 py-1.5 max-w-3xl mx-auto w-full">
+            <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900">
+              <div className="flex items-start gap-2">
+                <Mic className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-600" />
+                <p className="flex-1 text-sm font-semibold">The microphone is switched off for MediTrust</p>
+                <button type="button" onClick={() => { stopVoiceConversation(); clearVoiceError(); }} aria-label="Close" className="text-amber-500"><X className="h-4 w-4" /></button>
+              </div>
+              <p className="mt-1 text-xs">Phones ask for permission only once. Switch it on, then come back here:</p>
+              <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-xs">
+                <li>Open <strong>Chrome</strong> → tap <strong>⋮</strong> → <strong>Settings</strong> → <strong>Site settings</strong> → <strong>Microphone</strong>.</li>
+                <li>Find <strong>{typeof window !== 'undefined' ? window.location.host : 'this site'}</strong> and set it to <strong>Allow</strong>.</li>
+                <li>Still not working? Phone <strong>Settings</strong> → <strong>Apps</strong> → <strong>Chrome</strong> → <strong>Permissions</strong> → <strong>Microphone</strong> → Allow.</li>
+              </ol>
+              <div className="mt-2 flex gap-2">
+                <Button type="button" size="sm" className="h-8 rounded-lg bg-amber-600 text-xs hover:bg-amber-700" onClick={startVoiceConversation}>I allowed it, try again</Button>
+                <Button type="button" size="sm" variant="outline" className="h-8 rounded-lg bg-white text-xs" onClick={() => { stopVoiceConversation(); clearVoiceError(); }}>Type instead</Button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Voice error */}
-        {voiceError && (
+        {voiceError && !micBlocked && (
           <div className="px-4 py-1.5 max-w-3xl mx-auto w-full">
             <div className="bg-red-50 border border-red-200 rounded-lg px-3 py-1.5 flex items-center gap-2">
               <Mic className="w-3.5 h-3.5 text-red-500 flex-shrink-0" />

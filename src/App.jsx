@@ -3,6 +3,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClientInstance } from '@/lib/query-client'
 import NavigationTracker from '@/lib/NavigationTracker'
 import NotificationListener from '@/components/common/NotificationListener'
+import ResumeLastPage from '@/components/common/ResumeLastPage'
 import InstallPrompt from '@/components/common/InstallPrompt'
 import { ThemeProvider } from 'next-themes'
 import { useAndroidBack } from '@/hooks/useAndroidBack'
@@ -198,10 +199,13 @@ function App() {
 
   return (
     <AuthProvider>
-      <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+      {/* Light colours only, on purpose. next-themes used to follow the phone's dark mode: it switched on the app's unfinished dark
+          colours (black page, dark nav, dark text boxes). forcedTheme="light" keeps the app light on every phone. */}
+      <ThemeProvider attribute="class" defaultTheme="light" forcedTheme="light" enableSystem={false} enableColorScheme={false}>
         <QueryClientProvider client={queryClientInstance}>
           <Router>
             <NavigationTracker />
+            <ResumeLastPage />
             <NotificationListener />
             <InstallPrompt />
             <AuthenticatedApp />

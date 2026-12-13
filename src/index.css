@@ -131,7 +131,7 @@
 /* ── Light colours only (phone "dark mode" must never make typed text invisible) ── */
 @layer base {
   :root {
-    color-scheme: light;
+    color-scheme: only light;
   }
 
   /* Plain dark text on every text box, picker and dropdown. Classes like text-white on a specific box still win. */
@@ -140,6 +140,12 @@
   select {
     color: #111827;
     caret-color: #111827;
+  }
+
+  /* Text boxes are white even when no colour class is given (raw <input> tags used to fall back to the browser's own colour).
+     :where() gives this rule no weight, so any bg-* class on a specific box still wins. */
+  :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="hidden"]), textarea, select) {
+    background-color: #ffffff;
   }
 
   input::placeholder,

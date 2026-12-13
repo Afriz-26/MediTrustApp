@@ -152,7 +152,7 @@ function DashboardContent() {
 
           <Suspense fallback={null}>
             <div className="text-center">
-              <Logo size="small" showTagline={false} />
+              <Logo size="small" showTagline={false} onColor />
               <p className="text-white/90 text-sm mt-2">{t('tagline')}</p>
             </div>
           </Suspense>

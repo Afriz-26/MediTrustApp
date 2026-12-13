@@ -5,13 +5,14 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 // Handles: no-speech, permission denied, no microphone, network errors, unsupported browser.
 // Shown when the browser or phone has blocked the microphone for this app.
 const MIC_HELP =
-  `The microphone is blocked for MediTrust. On Android, app permissions for this app live inside Chrome: open Chrome, tap the three dots, then Settings, then Site settings, then Microphone, find ${typeof window !== 'undefined' ? window.location.host : 'this site'} and set it to Allow. Then come back and tap the microphone again. ` +
-  "You can also just type your message.";
+  "The microphone is blocked for MediTrust, so the phone cannot ask again. Allow it once: Chrome ⋮ menu, Settings, Site settings, Microphone, this site, Allow (and if Chrome itself is blocked: phone Settings, Apps, Chrome, Permissions, Microphone, Allow). Or just type your message.";
 
 export function useSpeechRecognition({ language = 'en-IN', onResult } = {}) {
   const [isListening, setIsListening] = useState(false);
   const [error, setError] = useState('');
   const [interimTranscript, setInterimTranscript] = useState('');
+  // true when the phone or Chrome has the microphone switched off for this app (the app cannot switch it on by itself)
+  const [micBlocked, setMicBlocked] = useState(false);
   const recognitionRef = useRef(null);
   const onResultRef = useRef(onResult);
 
@@ -34,6 +35,7 @@ export function useSpeechRecognition({ language = 'en-IN', onResult } = {}) {
       }
     } catch (e) {
       if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError' || e.name === 'PermissionDeniedError')) {
+        setMicBlocked(true);
         setError(MIC_HELP);
         return;
       }
@@ -55,6 +57,7 @@ export function useSpeechRecognition({ language = 'en-IN', onResult } = {}) {
 
     recognition.onstart = () => {
       setIsListening(true);
+      setMicBlocked(false);
       setError('');
       setInterimTranscript('');
     };
@@ -75,6 +78,7 @@ export function useSpeechRecognition({ language = 'en-IN', onResult } = {}) {
     recognition.onerror = (event) => {
       setIsListening(false);
       setInterimTranscript('');
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') setMicBlocked(true);
       const errMap = {
         'no-speech': "No speech detected. Please try again.",
         'not-allowed': MIC_HELP,
@@ -106,7 +110,21 @@ export function useSpeechRecognition({ language = 'en-IN', onResult } = {}) {
     setInterimTranscript('');
   }, []);
 
-  const clearError = useCallback(() => setError(''), []);
+  const clearError = useCallback(() => { setError(''); setMicBlocked(false); }, []);
+
+  // When the person switches the microphone on in the phone's settings and comes back, clear the warning by itself.
+  useEffect(() => {
+    let status = null;
+    let cancelled = false;
+    try {
+      navigator.permissions?.query?.({ name: 'microphone' }).then((s) => {
+        if (cancelled) return;
+        status = s;
+        s.onchange = () => { if (s.state === 'granted') { setMicBlocked(false); setError(''); } };
+      }).catch(() => {});
+    } catch (_) { /* older browsers: ignore */ }
+    return () => { cancelled = true; if (status) status.onchange = null; };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -116,5 +134,5 @@ export function useSpeechRecognition({ language = 'en-IN', onResult } = {}) {
     };
   }, []);
 
-  return { isListening, error, interimTranscript, isSupported, startListening, stopListening, clearError };
+  return { isListening, error, interimTranscript, isSupported, micBlocked, startListening, stopListening, clearError };
 }
