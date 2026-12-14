@@ -7,6 +7,7 @@ import { createPageUrl } from '@/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { LegalLinks } from '@/components/common/LegalLayout';
+import { PushToggle } from '@/components/common/PushAlerts';
 import { COMPANY } from '@/config/legal';
 
 const ROLE_LABEL = { patient: 'Patient', doctor: 'Doctor', pharmacy: 'Pharmacy', admin: 'Administrator' };
@@ -135,6 +136,8 @@ export default function AccountSettings() {
             </>
           )}
         </div>
+
+        <PushToggle />
 
         <LegalLinks />
         <p className="text-center text-[11px] text-gray-400">App version: {typeof __BUILD_ID__ !== 'undefined' ? __BUILD_ID__ : 'development'}</p>

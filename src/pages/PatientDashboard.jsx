@@ -14,6 +14,7 @@ import featureFlags from '@/config/features';
 import { useLanguage, LanguageProvider } from '@/components/ui/LanguageContext';
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { getInitials } from '@/lib/initials';
+import { PushPrompt } from '@/components/common/PushAlerts';
 
 import BottomNav from '@/components/common/BottomNav';
 
@@ -184,6 +185,7 @@ function DashboardContent() {
 
       {/* ── Main Content ── */}
       <div className="px-6 py-6 max-w-md mx-auto space-y-3">
+        <PushPrompt />
         {/* Location prompt */}
         {!location && (
           <button

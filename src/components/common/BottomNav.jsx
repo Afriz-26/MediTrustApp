@@ -12,8 +12,8 @@ const navConfig = {
     { icon: Home, label: 'Home', page: 'PatientDashboard' },
     { icon: Stethoscope, label: 'Doctors', page: 'FindDoctors' },
     { icon: Calendar, label: 'Visits', page: 'PatientAppointments' },
-    { icon: FileText, label: 'Prescriptions', page: 'PatientPrescriptions' },
-    ...(features.pharmacy ? [{ icon: Pill, label: 'Pharmacies', page: 'Pharmacies' }] : []),
+    { icon: FileText, label: 'Rx', page: 'PatientPrescriptions' },
+    ...(features.pharmacy ? [{ icon: Pill, label: 'Pharmacy', page: 'Pharmacies' }] : []),
     ...(features.aiAssistant ? [{ icon: MessageCircle, label: 'Assistant', page: 'ChatAssistant' }] : []),
   ],
   doctor: [

@@ -16,6 +16,7 @@ import FeatureCard from '@/components/common/FeatureCard';
 import { useLanguage, LanguageProvider } from '@/components/ui/LanguageContext';
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { getInitials } from '@/lib/initials';
+import { PushPrompt } from '@/components/common/PushAlerts';
 import { Badge } from "@/components/ui/badge";
 
 import { format } from 'date-fns';
@@ -162,6 +163,7 @@ function DoctorDashboardContent() {
       </div>
 
       <div className="px-6 py-6 max-w-md mx-auto">
+        <PushPrompt />
         {/* Upcoming Appointments */}
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5 }} className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 mb-6">
           <div className="flex items-center justify-between mb-4">

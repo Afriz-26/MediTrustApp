@@ -1061,6 +1061,8 @@ const auth = {
     return me();
   },
   async logout(redirectTo) {
+    // Remove this phone from alerts while we are still signed in, so the next person on a shared phone is not alerted.
+    try { const { removeThisDevice } = await import('@/lib/push'); await Promise.race([removeThisDevice(), new Promise((r) => setTimeout(r, 3000))]); } catch (_) { /* never block sign-out */ }
     await supabase.auth.signOut();
     cachedMe = null;
     ownIds.reset();

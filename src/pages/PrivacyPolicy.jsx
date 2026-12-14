@@ -20,6 +20,7 @@ export default function PrivacyPolicy() {
           <li><strong>Health information you choose to add:</strong> prescriptions, health records, allergies, medical history and similar details. Add only what you are comfortable storing.</li>
           <li><strong>Prescription photos:</strong> a photo or PDF of a prescription, only if you choose to send one to a pharmacy.</li>
           <li><strong>Booking data:</strong> appointment requests, token numbers, medicine reservations (including the pickup code created when you accept a pharmacy's prices) and notifications.</li>
+          <li><strong>Phone alerts (only if you switch them on):</strong> a technical alert address for your phone (a push token) so we can send short alerts when the app is closed. Alerts never show names, medicines or health details. They are delivered through your phone's push service (Google for Android, Apple for iPhone), which only sees an encrypted message. The address is removed when you switch alerts off, sign out on that phone, or delete your account.</li>
           <li><strong>Location:</strong> the city you select, and your device location only if you allow it, to show nearby providers.</li>
           <li><strong>AI assistant and voice inputs:</strong> messages you type or speak to the AI assistant, and its replies.</li>
           <li><strong>Technical data:</strong> basic device, browser and usage information needed to run and secure the app.</li>

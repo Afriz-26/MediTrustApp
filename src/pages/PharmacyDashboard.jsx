@@ -15,6 +15,7 @@ import FeatureCard from '@/components/common/FeatureCard';
 import { useLanguage, LanguageProvider } from '@/components/ui/LanguageContext';
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { getInitials } from '@/lib/initials';
+import { PushPrompt } from '@/components/common/PushAlerts';
 import { Badge } from "@/components/ui/badge";
 
 import { format } from 'date-fns';
@@ -179,6 +180,7 @@ function PharmacyDashboardContent() {
       </div>
 
       <div className="px-6 py-6 max-w-md mx-auto">
+        <PushPrompt />
         {(features.providerPlans || features.adBoosters) && subscriptionPlan ? (
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5 }} className="mb-6">
             <div className="bg-gradient-to-r from-purple-500 via-pink-500 to-fuchsia-500 rounded-2xl p-4 text-white">
