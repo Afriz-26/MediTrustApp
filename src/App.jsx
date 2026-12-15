@@ -1,34 +1,44 @@
+import { lazy, Suspense } from 'react'
 import { Toaster } from "@/components/ui/toaster"
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClientInstance } from '@/lib/query-client'
 import NavigationTracker from '@/lib/NavigationTracker'
 import NotificationListener from '@/components/common/NotificationListener'
 import ResumeLastPage from '@/components/common/ResumeLastPage'
+import UpdateChecker from '@/components/common/UpdateChecker'
 import InstallPrompt from '@/components/common/InstallPrompt'
 import { ThemeProvider } from 'next-themes'
 import { useAndroidBack } from '@/hooks/useAndroidBack'
 import { motion, AnimatePresence } from 'framer-motion'
 import { pagesConfig } from './pages.config'
 import { BrowserRouter as Router, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import OAuthConsent from '@/pages/OAuthConsent';
 import PageNotFound from './lib/PageNotFound';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import UserNotRegisteredError from '@/components/UserNotRegisteredError';
-import Checkout from './pages/Checkout';
-import HealthTrackerPremium from './pages/HealthTrackerPremium';
-import BuilderPanel from './pages/BuilderPanel';
-import Notifications from './pages/Notifications';
-import About from './pages/About';
-import Contact from './pages/Contact';
-import AdminDashboard from './pages/AdminDashboard';
-import PrivacyPolicy from './pages/PrivacyPolicy';
-import TermsConditions from './pages/TermsConditions';
-import MedicalDisclaimer from './pages/MedicalDisclaimer';
-import RefundPolicy from './pages/RefundPolicy';
-import ProviderTerms from './pages/ProviderTerms';
-import ResetPassword from './pages/ResetPassword';
-import AccountSettings from './pages/AccountSettings';
 import features from '@/config/features';
+
+// Everything except the first screens is downloaded only when opened, so the app starts faster.
+const OAuthConsent = lazy(() => import('@/pages/OAuthConsent'));
+const Checkout = lazy(() => import('./pages/Checkout'));
+const HealthTrackerPremium = lazy(() => import('./pages/HealthTrackerPremium'));
+const BuilderPanel = lazy(() => import('./pages/BuilderPanel'));
+const Notifications = lazy(() => import('./pages/Notifications'));
+const About = lazy(() => import('./pages/About'));
+const Contact = lazy(() => import('./pages/Contact'));
+const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
+const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
+const TermsConditions = lazy(() => import('./pages/TermsConditions'));
+const MedicalDisclaimer = lazy(() => import('./pages/MedicalDisclaimer'));
+const RefundPolicy = lazy(() => import('./pages/RefundPolicy'));
+const ProviderTerms = lazy(() => import('./pages/ProviderTerms'));
+const ResetPassword = lazy(() => import('./pages/ResetPassword'));
+const AccountSettings = lazy(() => import('./pages/AccountSettings'));
+
+const PageSpinner = () => (
+  <div className="fixed inset-0 flex items-center justify-center bg-white" role="status" aria-label="Loading">
+    <div className="w-8 h-8 border-4 border-slate-200 border-t-blue-600 rounded-full animate-spin"></div>
+  </div>
+);
 
 const { Pages, Layout, mainPage } = pagesConfig;
 const mainPageKey = mainPage ?? Object.keys(Pages)[0];
@@ -128,7 +138,7 @@ const AuthenticatedApp = () => {
   // which would otherwise strip the ctx context before the page can preserve it.
   const location = useLocation();
   if (location.pathname === '/oauth/consent') {
-    return <OAuthConsent />;
+    return <Suspense fallback={<PageSpinner />}><OAuthConsent /></Suspense>;
   }
 
   // Show loading spinner while checking app public settings or auth
@@ -157,6 +167,7 @@ const AuthenticatedApp = () => {
       exit={{ opacity: 0, y: -8 }}
       transition={{ duration: 0.2 }}
     >
+    <Suspense fallback={<PageSpinner />}>
     <Routes location={location}>
       <Route path="/" element={
         <LayoutWrapper currentPageName={mainPageKey}>
@@ -190,6 +201,7 @@ const AuthenticatedApp = () => {
       <Route path="AccountSettings" element={<LayoutWrapper currentPageName="AccountSettings"><AccountSettings /></LayoutWrapper>} />
       <Route path="*" element={<PageNotFound />} />
     </Routes>
+    </Suspense>
     </motion.div>
     </AnimatePresence>
   );
@@ -206,6 +218,7 @@ function App() {
           <Router>
             <NavigationTracker />
             <ResumeLastPage />
+            <UpdateChecker />
             <NotificationListener />
             <InstallPrompt />
             <AuthenticatedApp />

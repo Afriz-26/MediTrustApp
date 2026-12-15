@@ -1,17 +1,33 @@
-// v2: scripts and styles are now network-first, so a new deploy (or a code change in dev) is never hidden by an old cached copy.
-// Bumping CACHE_NAME makes the browser delete the old v1 cache (which could hold stale scripts) when this worker activates.
-const CACHE_NAME = 'meditrust-v5';
+// MediTrust service worker.
+// - The cache name changes with every build (the build step replaces __BUILD_ID__), so old copies are deleted automatically.
+// - Screen files in /assets/ have a fingerprint in their name (a new build = new names), so they are saved on the phone and
+//   opened from there: repeat opens are fast, even on a weak network.
+// - The start page is checked on the network first (so a new version is picked up), but if the network is slow we open the
+//   saved copy instead of making the person wait. If there is no network at all, a friendly offline page is shown.
+// - Phone alerts (Web Push) are at the bottom.
+const CACHE_NAME = 'meditrust-__BUILD_ID__';
 const OFFLINE_URL = '/offline.html';
+const SHELL_URL = '/'; // the start page (the same for every screen of the app)
+const SLOW_NETWORK_MS = 3500;
 
-// Install: precache the offline fallback page
+const OFFLINE_FALLBACK_HTML = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MediTrust</title></head>'
+  + '<body style="font-family:sans-serif;text-align:center;padding:3rem 1.5rem;color:#1e293b"><h1 style="font-size:1.4rem">You are offline</h1>'
+  + '<p style="color:#64748b">MediTrust needs an internet connection. Please check your network and try again.</p>'
+  + '<button onclick="location.reload()" style="margin-top:1rem;padding:.7rem 1.6rem;border:0;border-radius:.7rem;background:#2563eb;color:#fff;font-weight:600">Try again</button></body></html>';
+
+const offlineResponse = async () =>
+  (await caches.match(OFFLINE_URL))
+  || new Response(OFFLINE_FALLBACK_HTML, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+
+// Install: save the offline page. A failure here must never stop the worker from installing.
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.add(OFFLINE_URL))
+    caches.open(CACHE_NAME).then((cache) => cache.add(OFFLINE_URL)).catch(() => {})
   );
   self.skipWaiting();
 });
 
-// Activate: clean up old caches
+// Activate: delete the copies saved by older builds
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
@@ -31,22 +47,54 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Navigation requests: try network, fall back to offline page
+  // Opening the app / any screen address
   if (request.mode === 'navigate') {
+    event.respondWith((async () => {
+      const network = fetch(request).then((response) => {
+        if (response && response.ok && (response.headers.get('content-type') || '').includes('text/html')) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(SHELL_URL, copy)).catch(() => {});
+        }
+        return response;
+      });
+      const slow = new Promise((resolve) => setTimeout(() => resolve(null), SLOW_NETWORK_MS));
+      try {
+        const first = await Promise.race([network, slow]);
+        if (first) return first;
+        // Slow network: open the saved copy if we have one, otherwise keep waiting for the network.
+        return (await caches.match(SHELL_URL)) || (await network);
+      } catch (_) {
+        return offlineResponse(); // no network at all
+      }
+    })());
+    return;
+  }
+
+  // Fingerprinted screen files and styles: saved on the phone, opened from there
+  if (url.pathname.startsWith('/assets/')) {
     event.respondWith(
-      fetch(request).catch(() => caches.match(OFFLINE_URL))
+      caches.match(request).then((cached) => {
+        if (cached) return cached;
+        return fetch(request).then((response) => {
+          if (response && response.status === 200) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone)).catch(() => {});
+          }
+          return response;
+        });
+      })
     );
     return;
   }
 
-  // Scripts and styles: network-first (always the newest code), cached copy only when offline
+  // Other scripts and styles: network-first (always the newest), saved copy only when offline
   if (request.destination === 'script' || request.destination === 'style') {
     event.respondWith(
       fetch(request)
         .then((response) => {
           if (response && response.status === 200) {
             const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone)).catch(() => {});
           }
           return response;
         })
@@ -63,7 +111,7 @@ self.addEventListener('fetch', (event) => {
         return fetch(request).then((response) => {
           if (response && response.status === 200) {
             const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone)).catch(() => {});
           }
           return response;
         });

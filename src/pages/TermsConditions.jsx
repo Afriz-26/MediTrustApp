@@ -67,6 +67,14 @@ export default function TermsConditions() {
         </p>
       </Section>
 
+      <Section title="6A. Phone alerts">
+        <p>
+          Phone alerts are optional and you can switch them off in Account at any time. They are a convenience only, and delivery is not guaranteed:
+          alerts can be late or missing because of your phone settings, battery saver, network or the phone makers' alert services. Do not depend on
+          alerts for anything urgent, and open the app to check your appointments and medicine requests. In an emergency call 108.
+        </p>
+      </Section>
+
       <Section title="7. Payments and plans">
         <p>
           During the pilot, patients are not charged by MediTrust. Doctors and pharmacies may buy a plan under the

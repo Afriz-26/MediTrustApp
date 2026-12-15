@@ -32,9 +32,9 @@ export function buildPrescriptionHtml(rx, options = {}) {
         <tr>
           <td class="n">${i + 1}</td>
           <td class="med"><strong>${esc(m.name || 'Medicine')}</strong>${m.instructions ? `<div class="ins">${esc(m.instructions)}</div>` : ''}</td>
-          <td>${esc(m.dosage || '-')}</td>
-          <td>${esc(m.frequency || '-')}</td>
-          <td>${esc(m.duration || '-')}</td>
+          <td data-label="Dosage">${esc(m.dosage || '-')}</td>
+          <td data-label="Frequency">${esc(m.frequency || '-')}</td>
+          <td data-label="Duration">${esc(m.duration || '-')}</td>
         </tr>`).join('')
     : '<tr><td colspan="5" class="empty">No medicines listed</td></tr>';
 
@@ -96,6 +96,32 @@ export function buildPrescriptionHtml(rx, options = {}) {
     * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   }
   @media (max-width: 800px) { .page { width: 100%; } }
+  /* Phones: stack everything in one column and show each medicine as a small card (a 5-column table does not fit). */
+  @media screen and (max-width: 640px) {
+    body { font-size: 14px; }
+    .page { width: 100%; min-height: 0; margin: 0; box-shadow: none; }
+    .head { flex-direction: column; gap: 8px; padding: 14px 16px 6px; }
+    .meta { text-align: left; }
+    .people { grid-template-columns: 1fr; gap: 10px; padding: 8px 16px 0; }
+    .dx, .notes { margin-left: 16px; margin-right: 16px; }
+    .rx { margin: 14px 16px 6px; }
+    table, tbody { display: block; width: auto; margin: 0 16px; }
+    table { margin: 0 16px; }
+    thead { display: none; }
+    tr { display: block; border: 1px solid #e5e7eb; border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; background: #fff; }
+    td { display: flex; gap: 8px; border: 0; padding: 3px 0; }
+    td::before { content: attr(data-label); min-width: 82px; color: #6b7280; font-size: 11px; text-transform: uppercase; letter-spacing: .6px; padding-top: 2px; }
+    td.n { display: none; }
+    td.med { display: block; }
+    td.med::before { content: none; }
+    td.empty { display: block; }
+    td.empty::before { content: none; }
+    .sign { flex-direction: column; align-items: stretch; padding: 0 16px 14px; }
+    .sigbox { text-align: left; min-width: 0; }
+    .foot { padding: 12px 16px 16px; }
+    .toolbar { flex-direction: column; align-items: stretch; }
+    .toolbar button { width: 100%; padding: 12px; font-size: 15px; }
+  }
   .wm { position: absolute; top: 40%; left: 0; right: 0; text-align: center; font-size: 46px; font-weight: 800; color: rgba(220, 38, 38, .13); transform: rotate(-18deg); pointer-events: none; letter-spacing: 2px; }
 </style>
 </head>
@@ -158,18 +184,29 @@ export function buildPrescriptionHtml(rx, options = {}) {
     In an emergency call 108. This is an electronic prescription generated on MediTrust; MediTrust does not provide medical advice.
   </div>
 </div>
-${options.preview ? '' : "<script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 400); });</script>"}
+${options.preview ? '' : "<script>window.addEventListener('load', function () { if (!window.matchMedia('(pointer: coarse)').matches) { setTimeout(function () { window.print(); }, 400); } });</script>"}
 </body>
 </html>`;
 }
 
 export function downloadPrescription(prescription, options = {}) {
+  const html = buildPrescriptionHtml(prescription, options);
+  // Open it as a real page (not "about:blank") so the tab shows a proper title and address.
+  try {
+    const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+    const popup = window.open(url, '_blank');
+    if (popup) {
+      setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000);
+      return;
+    }
+    URL.revokeObjectURL(url);
+  } catch (_) { /* fall back below */ }
   const popup = window.open('', '_blank');
   if (!popup) {
     window.alert('Please allow pop-ups for this site, then press Download again.');
     return;
   }
   popup.document.open();
-  popup.document.write(buildPrescriptionHtml(prescription, options));
+  popup.document.write(html);
   popup.document.close();
 }
